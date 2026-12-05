@@ -554,6 +554,7 @@ private final class RowCell: NSTableCellView {
     hint.font = Panel.font
     hint.textColor = .tertiaryLabelColor
     hint.alignment = .right
+    hint.lineBreakMode = .byTruncatingHead
     icon.imageScaling = .scaleProportionallyUpOrDown
     addSubview(icon)
     addSubview(title)
@@ -577,7 +578,8 @@ private final class RowCell: NSTableCellView {
     hint.sizeToFit()
     let h = title.intrinsicContentSize.height
     let y = (bounds.height - h) / 2
-    let hintWidth = hint.stringValue.isEmpty ? 0 : hint.frame.width
+    // A long hint, like a folder path, gives way to the title.
+    let hintWidth = hint.stringValue.isEmpty ? 0 : min(hint.frame.width, bounds.width * 0.45)
     hint.frame = NSRect(x: bounds.width - hintWidth - 10, y: y, width: hintWidth, height: h)
     let iconSize: CGFloat = 18
     icon.frame = NSRect(

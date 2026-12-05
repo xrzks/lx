@@ -246,6 +246,9 @@ final class LauncherController {
     case .open(let url):
       NSWorkspace.shared.open(url)
       dismiss()
+    case .reveal(let url):
+      NSWorkspace.shared.activateFileViewerSelecting([url])
+      dismiss()
     case .enter(let command, let query):
       enter(command, query: query)
     case .refresh:
@@ -423,10 +426,7 @@ final class LauncherController {
       let url = URL(fileURLWithPath: app.path)
       return [
         PanelAction(title: "open", key: "↵", run: submit),
-        PanelAction(title: "show in finder") { [weak self] in
-          NSWorkspace.shared.activateFileViewerSelecting([url])
-          self?.dismiss()
-        },
+        PanelAction(title: "show in finder") { [weak self] in self?.perform(.reveal(url)) },
         PanelAction(title: "copy path") { [weak self] in self?.perform(.copy(app.path)) },
       ]
     case .command:

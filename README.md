@@ -1,8 +1,8 @@
 # lx
 
-`lx` is a minimal, local-only launcher for macOS: open apps, run your own
-scripts, open quicklinks, look up words in the system dictionary, and search
-clipboard history.
+`lx` is a minimal, local-only launcher for macOS: open apps, find files, run
+your own scripts, open quicklinks, look up words in the system dictionary, and
+search clipboard history.
 It runs in the background with no Dock or menu bar icon and shows a text-only
 panel set in Iosevka Term.
 
@@ -23,13 +23,15 @@ Shortcuts → Spotlight.
 | --- | --------- | ----------------------------------------------------------- |
 | ⌘␣  | launcher  | search apps and commands                                    |
 | ↵   | launcher  | open the app or run the command                             |
-| ⇥   | launcher  | on a mode command (`define`, `clipboard history`), enter it |
+| ⇥   | launcher  | on a mode command (`define`, `find`), enter it              |
 | ⎋   | launcher  | leave the mode, then close                                  |
 | ⇧⌘V | clipboard | open clipboard history; the selection previews on the right |
 | ⎋   | clipboard | close                                                       |
 | ↵   | clipboard | copy the entry back to the clipboard and close              |
 | ⌘P  | clipboard | pin or unpin (pinned entries never age out)                 |
 | ⌘⌫  | clipboard | delete the entry                                            |
+| ⌘R  | find      | show the file in Finder                                     |
+| ⌘L  | find      | copy the file's path                                        |
 | ⌘K  | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ↑ ↓ | both      | move the selection (scroll the definition when defining)    |
 | ↑   | launcher  | on an empty query, recall past queries; ↓ goes back         |
@@ -51,6 +53,8 @@ Commands in the launcher:
 
 - `define [word]`: shows the definition from the first matching dictionary
   enabled in Dictionary.app, updating as you type.
+- `find [name]`: files and folders whose name contains every word, from
+  Spotlight, up to 50 with those in your home folder first. ↵ opens one.
 - `clipboard history [query]`: the same as ⇧⌘V, but ⎋ goes back to search.
 - `quit lx`: quits lx.
 - `<keyword> [query]`: each entry of `[quicklinks]` opens its URL with the

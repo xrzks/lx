@@ -452,3 +452,33 @@ import Testing
     #expect(ScriptIndex.directory(config: config).path == "/tmp/xdg/lx/scripts")
   }
 }
+
+@Suite struct FileSearchTests {
+  @Test func buildsAnEscapedPredicate() {
+    #expect(FileSearch.predicate("  ") == nil)
+    #expect(FileSearch.predicate("Report") == #"kMDItemFSName == "*Report*"cd"#)
+    #expect(
+      FileSearch.predicate(#"a"b *c\"#)
+        == #"kMDItemFSName == "*a\"b*"cd && kMDItemFSName == "*\*c\\*"cd"#)
+  }
+
+  @Test func ranksHomeFirstThenNameMatch() {
+    let paths = [
+      "/Library/notes.txt", "/Users/me/Documents/old notes.txt", "/Users/me/notes",
+      "/Users/me/Documents/notes.txt", "/Users/me/notes", "/Users/meg/notes",
+      "/System/Volumes/Preboot/notes",
+    ]
+    #expect(
+      FileSearch.rank(paths, query: "Notes", home: "/Users/me") == [
+        "/Users/me/notes", "/Users/me/Documents/notes.txt", "/Users/me/Documents/old notes.txt",
+        "/Users/meg/notes", "/Library/notes.txt",
+      ])
+    #expect(FileSearch.rank(paths, query: "notes", home: "/Users/me", limit: 1).count == 1)
+  }
+
+  @Test func abbreviatesTheFolder() {
+    #expect(FileSearch.folder("/Users/me/a.txt", home: "/Users/me") == "~")
+    #expect(FileSearch.folder("/Users/me/Docs/a.txt", home: "/Users/me") == "~/Docs")
+    #expect(FileSearch.folder("/Users/meg/a.txt", home: "/Users/me") == "/Users/meg")
+  }
+}

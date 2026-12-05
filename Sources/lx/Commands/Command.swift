@@ -15,6 +15,8 @@ enum Action {
   case copyObjects([NSPasteboardWriting])
   /// Open a file, app or URL and close.
   case open(URL)
+  /// Show the file in Finder and close.
+  case reveal(URL)
   /// Hand the panel to a mode command, starting from `query`.
   case enter(ModeCommand, query: String)
   /// Ask the mode for its output again, keeping the selection on the same row.
@@ -132,7 +134,7 @@ struct InlineResult {
 /// Every command the launcher offers, in addition to apps. Commands that need app state
 /// (like clipboard history, which ⇧⌘V also opens) are built by the app and passed in.
 @MainActor func builtInCommands(clipboard: ClipboardCommand) -> [Command] {
-  [DefineCommand(), clipboard, QuitCommand()]
+  [DefineCommand(), FindCommand(), clipboard, QuitCommand()]
 }
 
 /// Every inline the launcher asks, in order; the first match wins.
