@@ -392,6 +392,24 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     return super.performKeyEquivalent(with: event)
   }
 
+  /// Esc from anywhere else, like the selectable detail text after a click. The query
+  /// fields handle it themselves, so an input method can still cancel its composition.
+  override func sendEvent(_ event: NSEvent) {
+    let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if event.type == .keyDown, event.keyCode == 0x35, mods.isEmpty,
+      !isEditing(field), !isEditing(menuField)
+    {
+      if menuOpen { closeMenu() } else { onCancel?() }
+      return
+    }
+    super.sendEvent(event)
+  }
+
+  private func isEditing(_ control: NSTextField) -> Bool {
+    guard let editor = control.currentEditor() else { return false }
+    return firstResponder === editor
+  }
+
   func controlTextDidChange(_ obj: Notification) {
     if obj.object as? NSTextField === menuField {
       filterMenu()
