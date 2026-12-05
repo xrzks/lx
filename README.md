@@ -19,23 +19,24 @@ Shortcuts → Spotlight.
 
 ## Usage
 
-| Key | Panel     | Action                                                      |
-| --- | --------- | ----------------------------------------------------------- |
-| ⌘␣  | launcher  | search apps and commands                                    |
-| ↵   | launcher  | open the app or run the command                             |
-| ⇥   | launcher  | on a mode command (`define`, `find`), enter it              |
-| ⎋   | launcher  | leave the mode, then close                                  |
-| ⇧⌘V | clipboard | open clipboard history; the selection previews on the right |
-| ⎋   | clipboard | close                                                       |
-| ↵   | clipboard | copy the entry back to the clipboard and close              |
-| ⌘P  | clipboard | pin or unpin (pinned entries never age out)                 |
-| ⌘⌫  | clipboard | delete the entry                                            |
-| ⌘R  | find      | show the file in Finder                                     |
-| ⌘L  | find      | copy the file's path                                        |
-| ⌘K  | both      | actions for the selection; type to filter, ⎋ goes back      |
-| ↑ ↓ | both      | move the selection (scroll the definition when defining)    |
-| ↑   | launcher  | on an empty query, recall past queries; ↓ goes back         |
-| ↑   | launcher  | on `=`, recall past calculations only                       |
+| Key  | Panel     | Action                                                      |
+| ---- | --------- | ----------------------------------------------------------- |
+| ⌘␣   | launcher  | search apps and commands                                    |
+| ↵    | launcher  | open the app or run the command                             |
+| ⇥    | launcher  | on a mode command (`define`, `find`), enter it              |
+| ⎋    | launcher  | leave the mode, then close                                  |
+| ⇧⌘V  | clipboard | open clipboard history; the selection previews on the right |
+| ⎋    | clipboard | close                                                       |
+| ↵    | clipboard | copy the entry back to the clipboard and close              |
+| ⌘P   | clipboard | pin or unpin (pinned entries never age out)                 |
+| ⌘⌫   | clipboard | delete the entry                                            |
+| ⌘R   | find      | show the file in Finder                                     |
+| ⌘L   | find      | copy the file's path                                        |
+| ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
+| ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
+| ↑ ↓  | both      | move the selection (scroll the definition when defining)    |
+| ↑    | launcher  | on an empty query, recall past queries; ↓ goes back         |
+| ↑    | launcher  | on `=`, recall past calculations only                       |
 
 Typing arithmetic in the launcher shows the result as the first row; ↵ copies
 it. It handles `+ - * / % ^`, parentheses, `pi`, `e` and `sqrt abs round floor

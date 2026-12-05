@@ -121,6 +121,13 @@ import Testing
     #expect(acronym >= scattered)
   }
 
+  @Test func reportsMatchedPositions() {
+    #expect(Fuzzy.positions("vsc", "Visual Studio Code") == [0, 7, 14])
+    #expect(Fuzzy.positions("ter", "Terminal") == [0, 1, 2])
+    #expect(Fuzzy.positions("xyz", "Safari") == [])
+    #expect(Fuzzy.positions("", "Safari") == [])
+  }
+
   @Test func rankerUsesFrecencyAsTiebreak() {
     let names = ["Notes", "Notion"]
     let ranked = Ranker.rank(names, query: "no", name: { $0 }) { $0 == "Notion" ? 20 : 0 }

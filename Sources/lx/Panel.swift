@@ -7,6 +7,8 @@ struct PanelRow {
   var hint = ""
   var dim = false
   var icon: NSImage?
+  /// Character offsets of the title drawn bold, e.g. where the query matched.
+  var matches: [Int] = []
   /// Identifies the row across refreshes, so the selection can stay on it.
   var id = ""
 }
@@ -54,7 +56,9 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   private let prompt = NSTextField(labelWithString: "")
   private let field = NSTextField()
   private let separator = NSBox()
-  private let table = NSTableView()
+  private let table = HoverTable()
+  private let spinner = NSProgressIndicator()
+  private let emptyLabel = NSTextField(labelWithString: "no results")
   private let listScroll = NSScrollView()
   let detailText = NSTextView()
   private let detailScroll = NSScrollView()
@@ -66,7 +70,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// own filter line, while the list and preview stay visible behind.
   private let menuBox = NSView()
   private let menuEffect = NSVisualEffectView()
-  private let menuTable = NSTableView()
+  private let menuTable = HoverTable()
   private let menuScroll = NSScrollView()
   private let menuSeparator = NSBox()
   private let menuField = NSTextField()
@@ -76,6 +80,12 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   private var rows: [PanelRow] = []
   private var layoutMode = Layout.list
+  /// ⌘ alone is held: the first nine visible rows show `⌘1`…`⌘9` as their hint.
+  private var commandHeld = false {
+    didSet {
+      if commandHeld != oldValue { updateHints() }
+    }
+  }
   private let size: NSSize
   private static let queryHeight: CGFloat = 52
 
@@ -83,15 +93,60 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   var collapsed = false {
     didSet {
       guard collapsed != oldValue else { return }
-      let height = currentHeight
-      setFrame(
-        NSRect(x: frame.minX, y: frame.maxY - height, width: size.width, height: height),
-        display: isVisible)
-      layoutPanel()
+      fit()
     }
   }
 
-  private var currentHeight: CGFloat { collapsed ? Self.queryHeight : size.height }
+  /// Slow work is running: a spinner shows at the end of the query line, once it has
+  /// taken long enough to notice.
+  var busy = false {
+    didSet {
+      guard busy != oldValue else { return }
+      if !busy {
+        spinner.stopAnimation(nil)
+        spinner.isHidden = true
+        return
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+        guard let self, self.busy, self.spinner.isHidden else { return }
+        self.spinner.isHidden = false
+        self.spinner.startAnimation(nil)
+      }
+    }
+  }
+
+  /// As tall as the content needs, up to `size`: the rows, the text, or the ⌘K menu.
+  private var currentHeight: CGFloat {
+    let q = Self.queryHeight
+    if collapsed { return q }
+    var content: CGFloat
+    switch layoutMode {
+    case .list: content = CGFloat(max(rows.count, 1)) * table.rowHeight
+    case .listAndDetail: content = size.height
+    case .detail: content = detailTextHeight + 22
+    }
+    if menuOpen { content = max(content, menuBox.frame.height + 8) }
+    return min(size.height, (q + 10 + content).rounded())
+  }
+
+  private var detailTextHeight: CGFloat {
+    guard let manager = detailText.layoutManager, let container = detailText.textContainer
+    else { return size.height }
+    container.size.width = size.width - 24 - 2 * detailText.textContainerInset.width
+    manager.ensureLayout(for: container)
+    return manager.usedRect(for: container).height + 2 * detailText.textContainerInset.height
+  }
+
+  /// Resizes to `currentHeight`, keeping the top edge in place.
+  private func fit() {
+    let height = currentHeight
+    if height != frame.height {
+      setFrame(
+        NSRect(x: frame.minX, y: frame.maxY - height, width: size.width, height: height),
+        display: isVisible)
+    }
+    layoutPanel()
+  }
 
   init(size: NSSize) {
     self.size = size
@@ -131,7 +186,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   func setLayout(_ layout: Layout) {
     layoutMode = layout
-    layoutPanel()
+    fit()
   }
 
   /// Replaces the rows and selects `select` (clamped). Closes the ⌘K menu.
@@ -139,6 +194,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     closeMenu()
     self.rows = rows
     table.reloadData()
+    fit()
     let index = rows.isEmpty ? -1 : min(max(select, 0), rows.count - 1)
     if index >= 0 {
       table.selectRowIndexes([index], byExtendingSelection: false)
@@ -153,6 +209,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     detailImage.isHidden = true
     detailScroll.isHidden = false
     detailText.string = text
+    fit()
     detailText.scrollToBeginningOfDocument(nil)
   }
 
@@ -173,12 +230,16 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
         NSRect(origin: origin, size: NSSize(width: size.width, height: currentHeight)),
         display: false)
     }
+    // ⌘ may still be down from the hotkey; hints wait for it to be pressed again.
+    commandHeld = false
     makeKeyAndOrderFront(nil)
     makeFirstResponder(field)
   }
 
   func dismiss() {
     closeMenu()
+    busy = false
+    commandHeld = false
     orderOut(nil)
   }
 
@@ -207,8 +268,27 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
     separator.boxType = .separator
 
+    spinner.style = .spinning
+    spinner.controlSize = .small
+    spinner.isDisplayedWhenStopped = false
+    spinner.isHidden = true
+
+    emptyLabel.font = Self.font
+    emptyLabel.textColor = .tertiaryLabelColor
+    emptyLabel.isHidden = true
+
     style(table, in: listScroll)
-    table.doubleAction = #selector(doubleClicked)
+    table.action = #selector(clicked)
+    // The ⌘1…⌘9 hints follow the rows as the list scrolls.
+    listScroll.contentView.postsBoundsChangedNotifications = true
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(listScrolled), name: NSView.boundsDidChangeNotification,
+      object: listScroll.contentView)
+    // Hovering over the list behind the ⌘K menu would close it.
+    table.onHover = { [weak self] row in
+      guard let self, !self.menuOpen else { return }
+      self.select(row, in: self.table)
+    }
 
     detailText.isEditable = false
     detailText.isSelectable = true
@@ -234,7 +314,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
     for view in [detailScroll, detailImage, detailMeta] { detailPane.addSubview(view) }
     buildMenu()
-    for view in [prompt, field, separator, listScroll, detailPane, menuBox] {
+    for view in [prompt, field, spinner, separator, listScroll, emptyLabel, detailPane, menuBox] {
       background.addSubview(view)
     }
     layoutPanel()
@@ -278,7 +358,11 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     menuEffect.layer?.borderColor = NSColor.separatorColor.cgColor
 
     style(menuTable, in: menuScroll)
-    menuTable.doubleAction = #selector(menuDoubleClicked)
+    menuTable.action = #selector(menuClicked)
+    menuTable.onHover = { [weak self] row in
+      guard let self else { return }
+      self.select(row, in: self.menuTable)
+    }
     menuSeparator.boxType = .separator
     menuField.font = Self.font
     menuField.isBordered = false
@@ -326,9 +410,13 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       prompt.frame = NSRect(x: x, y: textY, width: prompt.frame.width, height: lineHeight)
       x += prompt.frame.width + 4
     }
-    field.frame = NSRect(x: x, y: textY, width: w - x - pad, height: lineHeight)
+    let spin: CGFloat = 16
+    spinner.frame = NSRect(
+      x: w - pad - spin, y: (lineY + (queryHeight - spin) / 2).rounded(), width: spin, height: spin)
+    field.frame = NSRect(x: x, y: textY, width: w - x - pad - spin - 8, height: lineHeight)
     separator.frame = NSRect(x: 0, y: lineY, width: w, height: 1)
     separator.isHidden = collapsed
+    emptyLabel.isHidden = collapsed || layoutMode != .list || !rows.isEmpty
     if collapsed {
       listScroll.isHidden = true
       detailPane.isHidden = true
@@ -341,6 +429,9 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       listScroll.isHidden = false
       detailPane.isHidden = true
       listScroll.frame = body
+      emptyLabel.sizeToFit()
+      emptyLabel.frame.origin = NSPoint(
+        x: body.minX + 10, y: body.maxY - (table.rowHeight + emptyLabel.frame.height) / 2)
     case .detail:
       listScroll.isHidden = true
       detailPane.isHidden = false
@@ -384,6 +475,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       if menuOpen { closeMenu() } else { openMenu() }
       return true
     }
+    if let digit = Self.rowDigit(event), !menuOpen {
+      selectVisible(digit - 1)
+      return true
+    }
     // Shortcuts still act on the selected item while the menu is open.
     if onKey?(event, selectedIndex) == true {
       closeMenu()
@@ -396,6 +491,9 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// fields handle it themselves, so an input method can still cancel its composition.
   override func sendEvent(_ event: NSEvent) {
     let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if event.type == .flagsChanged {
+      commandHeld = event.modifierFlags.intersection(Self.chordFlags) == .command
+    }
     if event.type == .keyDown, event.keyCode == 0x35, mods.isEmpty,
       !isEditing(field), !isEditing(menuField)
     {
@@ -452,13 +550,72 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   private func step(_ table: NSTableView, _ delta: Int) {
     let count = table.numberOfRows
     guard count > 0 else { return }
-    let next = min(max(table.selectedRow + delta, 0), count - 1)
-    table.selectRowIndexes([next], byExtendingSelection: false)
-    table.scrollRowToVisible(next)
+    select(min(max(table.selectedRow + delta, 0), count - 1), in: table)
   }
 
-  @objc private func doubleClicked() {
+  private func select(_ row: Int, in table: NSTableView) {
+    guard row != table.selectedRow else { return }
+    table.selectRowIndexes([row], byExtendingSelection: false)
+    table.scrollRowToVisible(row)
+  }
+
+  @objc private func clicked() {
     if table.clickedRow >= 0 { onSubmit?(table.clickedRow) }
+  }
+
+  // MARK: - Row shortcuts
+
+  /// Modifiers that make a chord; caps lock and the keypad flag don't count.
+  private static let chordFlags: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
+
+  /// The digit-row keys by key code, for layouts like AZERTY whose top row isn't digits.
+  private static let digitKeys: [UInt16: Int] = [
+    0x12: 1, 0x13: 2, 0x14: 3, 0x15: 4, 0x17: 5, 0x16: 6, 0x1A: 7, 0x1C: 8, 0x19: 9,
+  ]
+
+  /// 1…9 for ⌘1…⌘9 with no other modifier, else nil.
+  private static func rowDigit(_ event: NSEvent) -> Int? {
+    guard event.modifierFlags.intersection(chordFlags) == .command else { return nil }
+    if let chars = event.charactersIgnoringModifiers, let digit = Int(chars),
+      (1...9).contains(digit)
+    {
+      return digit
+    }
+    return digitKeys[event.keyCode]
+  }
+
+  /// The top row of the list, counting one only once at least half of it shows.
+  private var firstVisibleRow: Int {
+    let top = table.visibleRect.minY + table.rowHeight / 2
+    return max(table.row(at: NSPoint(x: 0, y: top)), 0)
+  }
+
+  /// Selects the `offset`th row from the top of the list, as ↑ ↓ would.
+  private func selectVisible(_ offset: Int) {
+    guard !collapsed, layoutMode != .detail else { return }
+    let row = firstVisibleRow + offset
+    if rows.indices.contains(row) { select(row, in: table) }
+  }
+
+  /// The hint for `row`: its shortcut while ⌘ is held, else its own.
+  private func hint(_ row: Int) -> String {
+    let offset = row - firstVisibleRow
+    guard commandHeld, !menuOpen, (0..<9).contains(offset) else { return rows[row].hint }
+    return "⌘\(offset + 1)"
+  }
+
+  /// Redraws the hints of every loaded row, e.g. when ⌘ goes down or up.
+  private func updateHints() {
+    table.enumerateAvailableRowViews { view, row in
+      guard rows.indices.contains(row), let cell = view.view(atColumn: 0) as? RowCell else {
+        return
+      }
+      cell.setHint(hint(row))
+    }
+  }
+
+  @objc private func listScrolled() {
+    if commandHeld { updateHints() }
   }
 
   // MARK: - Action menu
@@ -472,6 +629,8 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     layoutMenu()
     filterMenu()
     menuBox.isHidden = false
+    updateHints()
+    fit()
     makeFirstResponder(menuField)
   }
 
@@ -481,6 +640,8 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     menuBox.isHidden = true
     menuActions = []
     menuShown = []
+    updateHints()
+    fit()
     makeFirstResponder(field)
     field.currentEditor()?.selectedRange = NSRange(
       location: (field.stringValue as NSString).length, length: 0)
@@ -516,7 +677,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     return true
   }
 
-  @objc private func menuDoubleClicked() {
+  @objc private func menuClicked() {
     if menuTable.clickedRow >= 0 { runMenu(menuTable.clickedRow) }
   }
 
@@ -540,9 +701,13 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       tableView.makeView(withIdentifier: RowCell.id, owner: nil) as? RowCell ?? RowCell()
     if tableView === menuTable {
       let action = menuShown[row]
-      cell.show(PanelRow(title: action.title, hint: action.key), iconColumn: false)
+      let matches = Fuzzy.positions(menuField.stringValue, action.title)
+      cell.show(
+        PanelRow(title: action.title, hint: action.key, matches: matches), iconColumn: false)
     } else {
-      cell.show(rows[row], iconColumn: showIcons)
+      var shown = rows[row]
+      shown.hint = hint(row)
+      cell.show(shown, iconColumn: showIcons)
     }
     return cell
   }
@@ -585,10 +750,34 @@ private final class RowCell: NSTableCellView {
     self.iconColumn = iconColumn
     icon.image = iconColumn ? row.icon : nil
     icon.isHidden = !iconColumn
-    title.stringValue = row.title
-    title.textColor = row.dim ? .secondaryLabelColor : .labelColor
-    hint.stringValue = row.hint
+    title.attributedStringValue = Self.title(row)
+    setHint(row.hint)
+  }
+
+  func setHint(_ text: String) {
+    hint.stringValue = text
     needsLayout = true
+  }
+
+  private static let bold = NSFontManager.shared.convert(Panel.font, toHaveTrait: .boldFontMask)
+
+  private static func title(_ row: PanelRow) -> NSAttributedString {
+    let text = NSMutableAttributedString(
+      string: row.title,
+      attributes: [
+        .font: Panel.font, .foregroundColor: row.dim ? NSColor.secondaryLabelColor : .labelColor,
+      ])
+    guard !row.matches.isEmpty else { return text }
+    let matched = Set(row.matches)
+    var offset = 0
+    for (i, character) in row.title.enumerated() {
+      let length = character.utf16.count
+      if matched.contains(i) {
+        text.addAttribute(.font, value: bold, range: NSRange(location: offset, length: length))
+      }
+      offset += length
+    }
+    return text
   }
 
   override func layout() {
@@ -604,6 +793,26 @@ private final class RowCell: NSTableCellView {
       x: 10, y: (bounds.height - iconSize) / 2, width: iconSize, height: iconSize)
     let x: CGFloat = iconColumn ? 10 + iconSize + 8 : 10
     title.frame = NSRect(x: x, y: y, width: bounds.width - hintWidth - x - 20, height: h)
+  }
+}
+
+/// Selects the row under the pointer as it moves; scrolling under a still pointer does not.
+private final class HoverTable: NSTableView {
+  var onHover: ((Int) -> Void)?
+  private var hoverArea: NSTrackingArea?
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    guard hoverArea == nil else { return }
+    let area = NSTrackingArea(
+      rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self)
+    addTrackingArea(area)
+    hoverArea = area
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    let index = row(at: convert(event.locationInWindow, from: nil))
+    if index >= 0 { onHover?(index) }
   }
 }
 

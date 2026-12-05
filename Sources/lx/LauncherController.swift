@@ -51,6 +51,8 @@ final class LauncherController {
   private var detail: ((Int) -> Detail)?
   /// The mode's pending `output`, cancelled by the next edit.
   private var pending: Task<Void, Never>?
+  /// Bumped for each new pending task, so only the latest one clears the spinner.
+  private var pendingID = 0
 
   private var iconCache: [String: NSImage] = [:]
 
@@ -165,8 +167,7 @@ final class LauncherController {
     _ query: String, from command: ModeCommand, delay: Double = 0.12, keep: Bool = false,
     present: Bool = false
   ) {
-    pending?.cancel()
-    pending = Task { [weak self] in
+    startPending { [weak self] in
       if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
       guard !Task.isCancelled else { return }
       let output = await command.output(for: query)
@@ -174,6 +175,25 @@ final class LauncherController {
       self.show(output, keep: keep)
       if present { self.panel.present() }
     }
+  }
+
+  /// Runs `work` as the one pending task, with the spinner on until it ends.
+  private func startPending(_ work: @escaping @MainActor () async -> Void) {
+    pending?.cancel()
+    pendingID += 1
+    let id = pendingID
+    panel.busy = true
+    pending = Task { [weak self] in
+      await work()
+      guard let self, self.pendingID == id else { return }
+      self.panel.busy = false
+    }
+  }
+
+  private func cancelPending() {
+    pending?.cancel()
+    pendingID += 1
+    panel.busy = false
   }
 
   private func show(_ output: Output, keep: Bool = false) {
@@ -192,7 +212,7 @@ final class LauncherController {
       panel.showDetail(text: text)
       panel.collapsed = false
     case .rows(let rows), .list(let rows, _):
-      if case .list(_, let preview) = output {
+      if case .list(_, let preview) = output, !rows.isEmpty {
         detail = preview
         panel.setLayout(.listAndDetail)
       } else {
@@ -203,7 +223,7 @@ final class LauncherController {
       var visible = rows
       if !icons { for i in visible.indices { visible[i].icon = nil } }
       panel.setRows(visible, select: index ?? previous)
-      panel.collapsed = rows.isEmpty
+      panel.collapsed = false
     }
   }
 
@@ -261,14 +281,13 @@ final class LauncherController {
       items = []
       show(.text(text))
     case .wait(let work):
-      pending?.cancel()
       items = []
       modeRows = []
       detail = nil
       panel.setLayout(.list)
-      panel.setRows([PanelRow(title: "running…", dim: true)])
-      panel.collapsed = false
-      pending = Task { [weak self] in
+      panel.setRows([])
+      panel.collapsed = true
+      startPending { [weak self] in
         let action = await work()
         guard !Task.isCancelled, let self, self.panel.isVisible else { return }
         self.perform(action)
@@ -283,7 +302,7 @@ final class LauncherController {
     if let mode, !panel.query.trimmingCharacters(in: .whitespaces).isEmpty {
       try? queryHistory.record("\(mode.name) \(panel.query)")
     }
-    pending?.cancel()
+    cancelPending()
     mode = nil
     direct = false
     detail = nil
@@ -300,7 +319,7 @@ final class LauncherController {
       return
     }
     // Typing drops a pending `.wait` result and any text it showed.
-    pending?.cancel()
+    cancelPending()
     panel.setLayout(.list)
     let lower = query.trimmingCharacters(in: .whitespaces).lowercased()
     if lower.isEmpty {
@@ -324,9 +343,13 @@ final class LauncherController {
     var rows = items.map { item -> PanelRow in
       switch item {
       case .app(let app):
-        return PanelRow(title: item.name, hint: "app", icon: icon(app.path))
-      case .command(let command, _):
-        return PanelRow(title: item.name, hint: command.hint, icon: icons ? command.icon : nil)
+        return PanelRow(
+          title: item.name, hint: "app", icon: icon(app.path),
+          matches: Fuzzy.positions(query, item.name))
+      case .command(let command, let argument):
+        return PanelRow(
+          title: item.name, hint: command.hint, icon: icons ? command.icon : nil,
+          matches: argument.isEmpty ? Fuzzy.positions(query, item.name) : [])
       case .inline(var result):
         if !icons { result.row.icon = nil }
         return result.row
