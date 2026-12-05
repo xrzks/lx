@@ -156,7 +156,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     field.drawsBackground = false
     field.focusRingType = .none
     field.delegate = self
-    field.cell?.usesSingleLineMode = true
+    // Not usesSingleLineMode: it draws text ~5 pt higher than a label, breaking the prompt line.
     field.cell?.wraps = false
     field.cell?.isScrollable = true
 
@@ -218,16 +218,16 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     let queryHeight: CGFloat = 52
     let lineY = h - queryHeight
 
+    // Both fields get the same frame height and are centred, so prompt and query share a baseline.
+    let lineHeight = field.cell?.cellSize.height ?? 22
+    let textY = (lineY + (queryHeight - lineHeight) / 2).rounded()
     var x = pad
     if !prompt.isHidden {
       prompt.sizeToFit()
-      let promptHeight = prompt.cell?.cellSize.height ?? prompt.frame.height
-      prompt.frame.origin = NSPoint(x: x, y: lineY + (queryHeight - promptHeight) / 2)
+      prompt.frame = NSRect(x: x, y: textY, width: prompt.frame.width, height: lineHeight)
       x += prompt.frame.width + 4
     }
-    let fieldHeight = field.cell?.cellSize.height ?? 24
-    field.frame = NSRect(
-      x: x, y: lineY + (queryHeight - fieldHeight) / 2, width: w - x - pad, height: fieldHeight)
+    field.frame = NSRect(x: x, y: textY, width: w - x - pad, height: lineHeight)
     separator.frame = NSRect(x: 0, y: lineY, width: w, height: 1)
 
     let body = NSRect(x: 6, y: 6, width: w - 12, height: lineY - 10)
@@ -279,6 +279,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   }
 
   func controlTextDidChange(_ obj: Notification) {
+    if field.stringValue.contains(where: \.isNewline) {
+      field.stringValue = field.stringValue.split(whereSeparator: \.isNewline).joined(
+        separator: " ")
+    }
     onQuery?(field.stringValue)
   }
 
