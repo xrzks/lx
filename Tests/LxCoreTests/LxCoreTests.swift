@@ -221,3 +221,34 @@ import Testing
     )
   }
 }
+
+@Suite struct CalculatorTests {
+  @Test func evaluatesWithPrecedence() {
+    #expect(Calculator.evaluate("2+3*4") == 14)
+    #expect(Calculator.evaluate(" (2 + 3) * 4 ") == 20)
+    #expect(Calculator.evaluate("2^3^2") == 512)
+    #expect(Calculator.evaluate("-2^2") == -4)
+    #expect(Calculator.evaluate("10 % 4") == 2)
+    #expect(Calculator.evaluate("7 ÷ 2") == 3.5)
+    #expect(Calculator.evaluate("=1.5*2") == 3)
+    #expect(Calculator.evaluate("sqrt(16) + abs(-1)") == 5)
+    #expect(Calculator.evaluate("2*pi") == 2 * .pi)
+    #expect(Calculator.evaluate("=pi") == .pi)
+    #expect(Calculator.evaluate("= 3") == 3)
+  }
+
+  @Test func ignoresNonComputations() {
+    for query in [
+      "", "3", "-3", "(3)", "pi", "1Password", "2+", "2 3", "1/0", "foo(2)", "1.2.3+1", "=",
+    ] {
+      #expect(Calculator.evaluate(query) == nil, "\(query)")
+    }
+  }
+
+  @Test func formatsResults() {
+    #expect(Calculator.format(14) == "14")
+    #expect(Calculator.format(0.1 + 0.2) == "0.3")
+    #expect(Calculator.format(-2.5) == "-2.5")
+    #expect(Calculator.format(1e20) == "1e+20")
+  }
+}

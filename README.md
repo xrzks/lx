@@ -29,6 +29,10 @@ Shortcuts → Spotlight.
 | ⌘⌫  | clipboard | delete the entry                                         |
 | ↑ ↓ | both      | move the selection (scroll the definition when defining) |
 
+Typing arithmetic in the launcher shows the result as the first row; ↵ copies
+it. It handles `+ - * / % ^`, parentheses, `pi`, `e` and `sqrt abs round floor
+ceil ln log sin cos tan`. A leading `=` forces it, e.g. `=pi`.
+
 Commands in the launcher:
 
 - `define [word]`: shows the definition from the first matching dictionary
@@ -37,7 +41,10 @@ Commands in the launcher:
 
 To add a command, conform to `Command` (or `ModeCommand` for one with its own
 prompt, like `define`) in `Sources/lx/Commands` and list it in
-`builtInCommands`.
+`builtInCommands`. For a result that appears while searching, like the
+calculator, conform to `Inline` and list it in `builtInInlines`. Extensions
+never touch the panel: they return an `Action` or `Output` and the launcher
+renders it.
 
 Clipboard history keeps text, rich text, images and copied files in
 `~/Library/Application Support/lx`. A copy that is already in history moves to
