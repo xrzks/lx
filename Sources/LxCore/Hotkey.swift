@@ -38,6 +38,34 @@ public struct Hotkey: Hashable, Sendable {
     return Hotkey(keyCode: code, modifiers: mods)
   }
 
+  /// The canonical config text, modifiers in macOS order: `ctrl+opt+shift+cmd+k`.
+  public var text: String {
+    (Self.modifierNames.filter { modifiers & $0.flag != 0 }.map(\.name)
+      + [Self.name(of: keyCode) ?? "?"]).joined(separator: "+")
+  }
+
+  /// How macOS menus show it, like `⇧⌘V` or `⌥Space`.
+  public var symbols: String {
+    let mods = Self.modifierNames.filter { modifiers & $0.flag != 0 }.map(\.symbol).joined()
+    let key = Self.name(of: keyCode) ?? "?"
+    let shown = ["space": "Space", "return": "↩", "tab": "⇥", "escape": "⎋", "delete": "⌫"][key]
+    return mods + (shown ?? key.uppercased())
+  }
+
+  /// The canonical name of a key code, e.g. "space" for 0x31; nil for keys lx cannot bind.
+  public static func name(of keyCode: UInt32) -> String? {
+    if let name = ["space", "return", "tab", "escape", "delete"].first(where: {
+      keyCodes[$0] == keyCode
+    }) {
+      return name
+    }
+    return keyCodes.filter { $0.value == keyCode }.map(\.key).min()
+  }
+
+  private static let modifierNames: [(flag: UInt32, name: String, symbol: String)] = [
+    (control, "ctrl", "⌃"), (option, "opt", "⌥"), (shift, "shift", "⇧"), (command, "cmd", "⌘"),
+  ]
+
   // ANSI key codes (kVK_*), keyed by name.
   static let keyCodes: [String: UInt32] = {
     var map: [String: UInt32] = [

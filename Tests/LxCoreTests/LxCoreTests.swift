@@ -517,3 +517,79 @@ import Testing
     #expect(FileSearch.folder("/Users/meg/a.txt", home: "/Users/me") == "/Users/meg")
   }
 }
+
+@Suite struct ConfigFileTests {
+  let sample = """
+    # my lx
+    launcher_hotkey = "opt+space"  # mine
+
+    [quicklinks]
+    gh = "https://github.com/search?q={query}"
+
+    [hotkeys]
+    "opt+t" = "Ghostty"
+    """
+
+  @Test func replacesAKeyAndKeepsComments() throws {
+    var file = ConfigFile(sample)
+    file.set("launcher_hotkey", .string("cmd+space"))
+    file.set("icons", .bool(false))
+    #expect(
+      file.lines.prefix(4) == ["# my lx", "launcher_hotkey = \"cmd+space\"", "icons = false", ""])
+    #expect(try file.parse().icons == false)
+    file.set("launcher_hotkey", nil)
+    #expect(try file.parse().launcherHotkey == Config().launcherHotkey)
+  }
+
+  @Test func addsKeysBeforeTheFirstTable() throws {
+    var file = ConfigFile("[quicklinks]\ngh = \"https://github.com\"\n")
+    file.set("history_size", .int(50))
+    #expect(file.text == "history_size = 50\n\n[quicklinks]\ngh = \"https://github.com\"\n")
+    var empty = ConfigFile("")
+    empty.set("icons", .bool(true))
+    #expect(empty.text == "icons = true\n")
+  }
+
+  @Test func editsTableEntries() throws {
+    var file = ConfigFile(sample)
+    file.setEntry("quicklinks", "wiki", "https://en.wikipedia.org/?search={query}")
+    file.setEntry("hotkeys", "ctrl+opt+t", "Safari", replacing: "opt+t")
+    file.setEntry("hotkeys", "opt+d", "define")
+    let config = try file.parse()
+    #expect(config.quicklinks.map(\.keyword) == ["gh", "wiki"])
+    #expect(
+      config.hotkeys == [
+        HotkeyBinding(keys: "ctrl+opt+t", target: "Safari"),
+        HotkeyBinding(keys: "opt+d", target: "define"),
+      ])
+    file.removeEntry("quicklinks", "gh")
+    #expect(try file.parse().quicklinks.map(\.keyword) == ["wiki"])
+  }
+
+  @Test func addsAMissingTable() throws {
+    var file = ConfigFile("icons = false\n")
+    file.setEntry("quicklinks", "gh", "https://github.com/search?q={query}")
+    #expect(
+      file.text == "icons = false\n\n[quicklinks]\ngh = \"https://github.com/search?q={query}\"\n")
+  }
+
+  @Test func refusesToSaveWhatDoesNotParse() {
+    var file = ConfigFile("")
+    file.set("search_url", .string("not a url"))
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "lx-\(UUID().uuidString)/config.toml")
+    #expect(throws: ConfigError.self) { try file.save(to: url) }
+    #expect(!FileManager.default.fileExists(atPath: url.path))
+  }
+}
+
+@Suite struct HotkeyTextTests {
+  @Test func formatsCanonicallyAndAsSymbols() throws {
+    let hotkey = try Hotkey.parse("cmd+shift+v")
+    #expect(hotkey.text == "shift+cmd+v")
+    #expect(hotkey.symbols == "⇧⌘V")
+    #expect(try Hotkey.parse("opt+space").symbols == "⌥Space")
+    #expect(try Hotkey.parse("ctrl+enter").text == "ctrl+return")
+    #expect(try Hotkey.parse(Hotkey.parse("ctrl+opt+f12").text) == Hotkey.parse("ctrl+opt+f12"))
+  }
+}

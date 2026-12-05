@@ -1,0 +1,521 @@
+import AppKit
+import LxCore
+
+/// `lx settings`: every setting with its value and what it does. ↵ toggles a switch or
+/// opens an editor that checks the new value as you type; ⌘⌫ resets a setting or removes
+/// a quicklink or hotkey. Saving rewrites only that line of `config.toml`.
+final class SettingsCommand: ModeCommand {
+  let id = "settings"
+  let name = "lx settings"
+  let prompt = "settings ›"
+  let placeholder = "filter settings"
+  private(set) lazy var icon: NSImage? = Icon.symbol("gearshape")
+
+  /// After a save, to apply it at once instead of on the next file check.
+  var onSave: () -> Void = {}
+  /// For the problems lx found and for naming what a hotkey runs.
+  weak var launcher: LauncherController?
+
+  private typealias Choice = SettingEditor.Choice
+  private let url: URL
+  private var shown: [Entry] = []
+
+  init(url: URL) {
+    self.url = url
+  }
+
+  // MARK: - List
+
+  private enum Entry {
+    case problem(String)
+    case setting(Setting, Config)
+    case quicklink(Quicklink)
+    case addQuicklink
+    case hotkey(HotkeyBinding)
+    case addHotkey
+    case openFile
+  }
+
+  func output(for query: String) async -> Output {
+    var entries: [Entry] = []
+    let config: Config
+    do {
+      config = try ConfigFile.load(from: url).parse()
+      if let notice = launcher?.notice { entries.append(.problem(notice)) }
+    } catch {
+      entries.append(.problem("\(error), fix it in the file to change settings here"))
+      config = Config()
+    }
+    entries += Setting.all.map { .setting($0, config) }
+    entries += config.quicklinks.map(Entry.quicklink) + [.addQuicklink]
+    entries += config.hotkeys.map(Entry.hotkey) + [.addHotkey]
+    entries.append(.openFile)
+
+    let text = query.trimmingCharacters(in: .whitespaces)
+    let rows = entries.map(row)
+    let matched = zip(entries, rows).compactMap { entry, row -> (Entry, PanelRow)? in
+      if case .problem = entry { return (entry, row) }
+      guard Fuzzy.score(text, row.title + " " + row.hint) != nil else { return nil }
+      var row = row
+      row.matches = Fuzzy.positions(text, row.title)
+      return (entry, row)
+    }
+    shown = matched.map(\.0)
+    guard !shown.isEmpty else { return .text("no setting matches “\(text)”") }
+    return .list(matched.map(\.1)) { [weak self] in self?.detail($0) ?? .text("") }
+  }
+
+  private func row(_ entry: Entry) -> PanelRow {
+    switch entry {
+    case .problem(let text): PanelRow(title: "! \(text)", dim: true, id: "problem")
+    case .setting(let setting, let config):
+      PanelRow(title: setting.title, hint: setting.shown(config), id: setting.key)
+    case .quicklink(let link):
+      PanelRow(
+        title: "quicklink \(link.keyword)", hint: link.url(for: "")?.host() ?? "",
+        id: "quicklink:\(link.keyword)")
+    case .addQuicklink: PanelRow(title: "add quicklink", hint: "+", id: "add-quicklink")
+    case .hotkey(let binding):
+      PanelRow(
+        title: "run \(binding.target)", hint: Self.symbols(binding.keys),
+        id: "hotkey:\(binding.keys)")
+    case .addHotkey: PanelRow(title: "add hotkey", hint: "+", id: "add-hotkey")
+    case .openFile: PanelRow(title: "open config.toml", hint: "file", id: "open-file")
+    }
+  }
+
+  private func detail(_ row: Int) -> Detail {
+    guard shown.indices.contains(row) else { return .text("") }
+    let keys = actions("", row: row).compactMap { action in
+      action.key.map { "\($0.label) \(action.title)" }
+    }
+    let meta = keys.joined(separator: " · ")
+    switch shown[row] {
+    case .problem(let text): return .text(text, meta: "⌘O open config.toml")
+    case .setting(let setting, _): return .text(setting.about, meta: meta)
+    case .quicklink(let link):
+      return .text(
+        "Typing “\(link.keyword) something” opens\n\n\(link.url)\n\nwith the query in place of {query}.",
+        meta: meta)
+    case .addQuicklink:
+      return .text(
+        "A keyword that opens a URL with the rest of the query in it, like “gh swift”.",
+        meta: meta)
+    case .hotkey(let binding):
+      return .text(
+        "\(Self.symbols(binding.keys)) runs “\(binding.target)” from anywhere, as if typed in the launcher.",
+        meta: meta)
+    case .addHotkey:
+      return .text(
+        "A shortcut that opens an app or runs a command from anywhere, without the launcher.",
+        meta: meta)
+    case .openFile:
+      return .text(
+        "\(url.path)\n\nChanges made in the file apply within two seconds of saving.",
+        meta: meta)
+    }
+  }
+
+  func submit(_ query: String, row: Int) -> Action {
+    actions(query, row: row).first.map { $0.run() } ?? .stay
+  }
+
+  func actions(_ query: String, row: Int) -> [CommandAction] {
+    guard shown.indices.contains(row) else { return [] }
+    var list: [CommandAction] = []
+    switch shown[row] {
+    case .problem, .openFile:
+      break
+    case .setting(let setting, let config):
+      if case .toggle(let path) = setting.kind {
+        let on = config[keyPath: path]
+        list.append(
+          CommandAction(title: on ? "turn off" : "turn on", key: .enter) { [weak self] in
+            self?.commit { $0.set(setting.key, .bool(!on)) }.map(Action.show) ?? .refresh
+          })
+      } else {
+        list.append(
+          CommandAction(title: "change", key: .enter) { [weak self] in
+            self?.editor(setting, config).map { .enter($0, query: setting.raw(config)) } ?? .stay
+          })
+      }
+      if setting.shown(config) != setting.shown(Config()) {
+        list.append(
+          CommandAction(title: "reset to \(setting.shown(Config()))", key: .command("⌫")) {
+            [weak self] in
+            self?.commit { $0.set(setting.key, nil) }.map(Action.show) ?? .refresh
+          })
+      }
+    case .quicklink(let link):
+      list.append(
+        CommandAction(title: "edit", key: .enter) { [weak self] in
+          self.map { .enter($0.keywordEditor(link), query: link.keyword) } ?? .stay
+        })
+      list.append(
+        CommandAction(title: "remove", key: .command("⌫")) { [weak self] in
+          self?.commit { $0.removeEntry("quicklinks", link.keyword) }.map(Action.show)
+            ?? .refresh
+        })
+    case .addQuicklink:
+      list.append(
+        CommandAction(title: "add", key: .enter) { [weak self] in
+          self.map { .enter($0.keywordEditor(nil), query: "") } ?? .stay
+        })
+    case .hotkey(let binding):
+      list.append(
+        CommandAction(title: "edit", key: .enter) { [weak self] in
+          self.map { .enter($0.keysEditor(binding), query: binding.keys) } ?? .stay
+        })
+      list.append(
+        CommandAction(title: "change what it runs") { [weak self] in
+          self.map {
+            .enter($0.targetEditor(keys: binding.keys, old: binding), query: binding.target)
+          }
+            ?? .stay
+        })
+      list.append(
+        CommandAction(title: "remove", key: .command("⌫")) { [weak self] in
+          self?.commit { $0.removeEntry("hotkeys", binding.keys) }.map(Action.show) ?? .refresh
+        })
+    case .addHotkey:
+      list.append(
+        CommandAction(title: "add", key: .enter) { [weak self] in
+          self.map { .enter($0.keysEditor(nil), query: "") } ?? .stay
+        })
+    }
+    list.append(
+      CommandAction(title: "open config.toml", key: .command("o")) { [weak self] in
+        self?.openFile() ?? .close
+      })
+    return list
+  }
+
+  // MARK: - Editors
+
+  /// The editor for a top-level setting.
+  /// The editor for a top-level setting; none for switches, which toggle in place.
+  private func editor(_ setting: Setting, _ config: Config) -> SettingEditor? {
+    switch setting.kind {
+    case .toggle:
+      return nil
+    case .hotkey(let path):
+      return SettingEditor(
+        prompt: "\(setting.title) ›", placeholder: "press the keys", records: true,
+        about: setting.about
+      ) { [weak self] text in
+        guard let self else { return [] }
+        return self.hotkeyChoices(text, except: config[keyPath: path]) { hotkey in
+          self.saveChoice("set to \(hotkey.symbols)", hint: hotkey.text) {
+            $0.set(setting.key, .string(hotkey.text))
+          }
+        }
+      }
+    case .number:
+      return SettingEditor(
+        prompt: "\(setting.title) ›", placeholder: "number of entries", about: setting.about
+      ) { [weak self] text in
+        guard let self else { return [] }
+        let value = text.trimmingCharacters(in: .whitespaces)
+        guard let n = Int(value) else {
+          return [Self.note(value.isEmpty ? "type a number" : "not a whole number")]
+        }
+        return [self.saveChoice("keep \(n) entries") { $0.set(setting.key, .int(n)) }]
+      }
+    case .url:
+      return SettingEditor(
+        prompt: "\(setting.title) ›", placeholder: "https://example.com/search?q={query}",
+        about: setting.about
+      ) { [weak self] text in
+        guard let self else { return [] }
+        let value = text.trimmingCharacters(in: .whitespaces)
+        if value.isEmpty {
+          return [self.saveChoice("turn web search off") { $0.set(setting.key, .string("")) }]
+        }
+        let host = Quicklink.expand(value, query: "")?.host() ?? value
+        return [
+          self.saveChoice(
+            "search with \(host)", hint: value.contains("{query}") ? "" : "no {query} in it"
+          ) { $0.set(setting.key, .string(value)) }
+        ]
+      }
+    }
+  }
+
+  /// Step one of a quicklink: its keyword. `old` is the link being edited.
+  private func keywordEditor(_ old: Quicklink?) -> SettingEditor {
+    SettingEditor(
+      prompt: "quicklink ›", placeholder: "keyword, like gh",
+      about: "The word you type before the query, like “gh” in “gh swift”. Next comes the URL."
+    ) { [weak self] text in
+      guard let self else { return [] }
+      let keyword = text.trimmingCharacters(in: .whitespaces)
+      if keyword.isEmpty { return [Self.note("type a keyword")] }
+      if keyword.contains(" ") { return [Self.note("a keyword is one word")] }
+      let config = try? ConfigFile.load(from: self.url).parse()
+      if keyword != old?.keyword,
+        config?.quicklinks.contains(where: { $0.keyword == keyword }) == true
+      {
+        return [Self.note("\(keyword) is already a quicklink")]
+      }
+      let next = self.urlEditor(keyword: keyword, old: old)
+      return [
+        Choice(row: PanelRow(title: "next: the URL for \(keyword)", hint: "↵")) {
+          .replace(next, query: old?.url ?? "")
+        }
+      ]
+    }
+  }
+
+  /// Step two of a quicklink: its URL.
+  private func urlEditor(keyword: String, old: Quicklink?) -> SettingEditor {
+    SettingEditor(
+      prompt: "\(keyword) ›", placeholder: "https://example.com/search?q={query}",
+      about: "The URL “\(keyword)” opens. {query} is replaced by what you type after it."
+    ) { [weak self] text in
+      guard let self else { return [] }
+      let value = text.trimmingCharacters(in: .whitespaces)
+      if value.isEmpty { return [Self.note("type a URL with {query} where the query goes")] }
+      return [
+        self.saveChoice(
+          "\(old == nil ? "add" : "save") \(keyword)",
+          hint: value.contains("{query}") ? "" : "no {query} in it"
+        ) { $0.setEntry("quicklinks", keyword, value, replacing: old?.keyword) }
+      ]
+    }
+  }
+
+  /// Step one of a hotkey: its keys. `old` is the binding being edited.
+  private func keysEditor(_ old: HotkeyBinding?) -> SettingEditor {
+    SettingEditor(
+      prompt: "hotkey ›", placeholder: "press the keys", records: true,
+      about: "Press the shortcut, with at least one of ⌘ ⌥ ⌃, or type it like ctrl+opt+t. "
+        + "Next comes what it runs."
+    ) { [weak self] text in
+      guard let self else { return [] }
+      return self.hotkeyChoices(text, except: old?.keys) { hotkey in
+        let next = self.targetEditor(keys: hotkey.text, old: old)
+        return Choice(row: PanelRow(title: "next: what \(hotkey.symbols) runs", hint: "↵")) {
+          .replace(next, query: old?.target ?? "")
+        }
+      }
+    }
+  }
+
+  /// Step two of a hotkey: the app or command it runs, picked from the matches.
+  private func targetEditor(keys: String, old: HotkeyBinding?) -> SettingEditor {
+    SettingEditor(
+      prompt: "\(Self.symbols(keys)) runs ›", placeholder: "app or command",
+      about: "What the hotkey runs, as typed in the launcher: an app or command by name, "
+        + "or a command and its argument, like “gh swift”."
+    ) { [weak self] text in
+      guard let self else { return [] }
+      let target = text.trimmingCharacters(in: .whitespaces)
+      let save = { (name: String) in
+        { (file: inout ConfigFile) in
+          file.setEntry("hotkeys", keys, name, replacing: old?.keys)
+        }
+      }
+      var choices: [Choice] = []
+      let suggestions = target.isEmpty ? [] : (self.launcher?.suggestions(target) ?? [])
+      if !target.isEmpty,
+        !suggestions.contains(where: { $0.title.lowercased() == target.lowercased() })
+      {
+        let known = self.launcher?.canRun(target) ?? true
+        choices.append(
+          self.saveChoice(
+            "run “\(target)”", hint: known ? "as typed" : "nothing has this name yet",
+            edit: save(target)))
+      }
+      for row in suggestions {
+        var choice = self.saveChoice(row.title, hint: row.hint, edit: save(row.title))
+        choice.row.icon = row.icon
+        choice.row.matches = row.matches
+        choices.append(choice)
+      }
+      return choices.isEmpty
+        ? [Self.note("type an app or command, like Safari or define")] : choices
+    }
+  }
+
+  /// A row for valid hotkey text, or why it is not one.
+  private func hotkeyChoices(
+    _ text: String, except: String?, valid: (Hotkey) -> Choice
+  ) -> [Choice] {
+    let value = text.trimmingCharacters(in: .whitespaces)
+    if value.isEmpty { return [Self.note("press the keys, or type them like opt+space")] }
+    guard let hotkey = try? Hotkey.parse(value) else {
+      return [Self.note("not a hotkey yet: \(value)")]
+    }
+    if let owner = owner(of: hotkey, except: except) {
+      return [Self.note("\(hotkey.symbols) is already \(owner)")]
+    }
+    return [valid(hotkey)]
+  }
+
+  /// What in lx already uses `hotkey`, apart from the entry whose keys are `except`.
+  private func owner(of hotkey: Hotkey, except: String?) -> String? {
+    guard let config = try? ConfigFile.load(from: url).parse() else { return nil }
+    let skip = except.flatMap { try? Hotkey.parse($0) }
+    var owners = [
+      (config.launcherHotkey, "the launcher hotkey"),
+      (config.clipboardHotkey, "the clipboard hotkey"),
+    ]
+    owners += config.hotkeys.map { ($0.keys, "the hotkey for \($0.target)") }
+    return owners.first { keys, _ in
+      let other = try? Hotkey.parse(keys)
+      return other == hotkey && other != skip
+    }?.1
+  }
+
+  // MARK: - Saving
+
+  /// A row whose ↵ saves `edit`, or says why the file would not take it.
+  private func saveChoice(
+    _ title: String, hint: String = "", edit: @escaping (inout ConfigFile) -> Void
+  ) -> Choice {
+    var file = ConfigFile.load(from: url)
+    edit(&file)
+    do {
+      _ = try file.parse()
+    } catch {
+      return Self.note((error as? ConfigError)?.message ?? String(describing: error))
+    }
+    return Choice(row: PanelRow(title: title, hint: hint.isEmpty ? "↵" : hint)) { [weak self] in
+      self?.commit(edit).map(Action.show) ?? .back
+    }
+  }
+
+  /// Applies `edit` to the file and saves it; the problem, if it could not.
+  private func commit(_ edit: (inout ConfigFile) -> Void) -> String? {
+    var file = ConfigFile.load(from: url)
+    edit(&file)
+    do {
+      try file.save(to: url)
+    } catch {
+      return "could not save: \((error as? ConfigError)?.message ?? error.localizedDescription)"
+    }
+    onSave()
+    return nil
+  }
+
+  private func openFile() -> Action {
+    if !FileManager.default.fileExists(atPath: url.path) {
+      try? ConfigFile("").save(to: url)
+    }
+    if NSWorkspace.shared.urlForApplication(toOpen: url) == nil {
+      NSWorkspace.shared.open(
+        [url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"),
+        configuration: NSWorkspace.OpenConfiguration())
+      return .close
+    }
+    return .open(url)
+  }
+
+  private static func note(_ text: String) -> Choice {
+    Choice(row: PanelRow(title: "! \(text)", dim: true), pick: nil)
+  }
+
+  private static func symbols(_ keys: String) -> String {
+    (try? Hotkey.parse(keys))?.symbols ?? keys
+  }
+}
+
+/// A top-level setting as the list shows it.
+private struct Setting {
+  enum Kind {
+    case hotkey(KeyPath<Config, String>)
+    case toggle(KeyPath<Config, Bool>)
+    case number(KeyPath<Config, Int>)
+    case url(KeyPath<Config, String>)
+  }
+
+  let key: String
+  let title: String
+  let kind: Kind
+  let about: String
+
+  /// The value as the config file has it, to start an edit from.
+  func raw(_ config: Config) -> String {
+    switch kind {
+    case .hotkey(let p), .url(let p): config[keyPath: p]
+    case .toggle(let p): String(config[keyPath: p])
+    case .number(let p): String(config[keyPath: p])
+    }
+  }
+
+  /// The value as the list shows it, like ⌘Space or on.
+  func shown(_ config: Config) -> String {
+    switch kind {
+    case .hotkey(let p): (try? Hotkey.parse(config[keyPath: p]))?.symbols ?? config[keyPath: p]
+    case .toggle(let p): config[keyPath: p] ? "on" : "off"
+    case .number(let p): String(config[keyPath: p])
+    case .url(let p):
+      config[keyPath: p].isEmpty
+        ? "off" : Quicklink.expand(config[keyPath: p], query: "")?.host() ?? config[keyPath: p]
+    }
+  }
+
+  static let all = [
+    Setting(
+      key: "launcher_hotkey", title: "launcher hotkey", kind: .hotkey(\.launcherHotkey),
+      about: "Opens and closes the launcher from anywhere."),
+    Setting(
+      key: "clipboard_hotkey", title: "clipboard hotkey", kind: .hotkey(\.clipboardHotkey),
+      about: "Opens clipboard history from anywhere."),
+    Setting(
+      key: "icons", title: "show icons", kind: .toggle(\.icons),
+      about: "Shows app and command icons in front of each row."),
+    Setting(
+      key: "launch_at_login", title: "launch at login", kind: .toggle(\.launchAtLogin),
+      about: "Starts lx when you log in."),
+    Setting(
+      key: "history_size", title: "clipboard history size", kind: .number(\.historySize),
+      about: "How many clipboard entries to keep. Pinned entries do not count and never age out."),
+    Setting(
+      key: "search_url", title: "web search", kind: .url(\.searchURL),
+      about: "Where “search the web for …” goes, with {query} where the query goes. "
+        + "Empty turns the row off."),
+  ]
+}
+
+/// One step of changing a setting: the query is the new value, checked as you type, and ↵
+/// on a row saves it or goes on to the next step. ⎋ goes back to the settings.
+final class SettingEditor: ModeCommand {
+  struct Choice {
+    var row: PanelRow
+    /// What ↵ does; nil when the value cannot be saved and the row says why.
+    var pick: (() -> Action)?
+  }
+
+  let id = "settings-edit"
+  let name: String
+  let prompt: String
+  let placeholder: String
+  let recordsHotkeys: Bool
+  let icon: NSImage? = nil
+  private let about: String
+  private let check: (String) -> [Choice]
+  private var shown: [Choice] = []
+
+  init(
+    prompt: String, placeholder: String, records: Bool = false, about: String,
+    check: @escaping (String) -> [Choice]
+  ) {
+    name = prompt
+    self.prompt = prompt
+    self.placeholder = placeholder
+    recordsHotkeys = records
+    self.about = about
+    self.check = check
+  }
+
+  func output(for query: String) async -> Output {
+    shown = check(query)
+    return .list(shown.map(\.row)) { [about] _ in .text(about, meta: "↵ save · ⎋ back") }
+  }
+
+  func submit(_ query: String, row: Int) -> Action {
+    guard shown.indices.contains(row), let pick = shown[row].pick else { return .stay }
+    return pick()
+  }
+}

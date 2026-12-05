@@ -15,6 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var configURL = Config.defaultURL()
   private var configStamp: Date?
   private var configTimer: Timer?
+  private var settings: SettingsCommand!
+  /// A hotkey is being recorded in settings, so lx's own hotkeys stay unregistered.
+  private var recording = false
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = Self.editMenu()
@@ -27,9 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       store = try ClipboardStore(
         db: db, imageDir: support.appendingPathComponent("images"), limit: 200)
       clipboard = ClipboardCommand(store: store)
+      settings = SettingsCommand(url: configURL)
       launcher = LauncherController(
         frecency: try Frecency(db: db), history: try QueryHistory(db: db),
-        commands: builtInCommands(clipboard: clipboard))
+        commands: builtInCommands(clipboard: clipboard, settings: settings))
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")
       NSApp.terminate(nil)
@@ -46,6 +50,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     watcher.imageDir = store.imageDir
     watcher.start()
+
+    settings.launcher = launcher
+    settings.onSave = { [weak self] in self?.applyConfig() }
+    launcher.onRecording = { [weak self] recording in
+      guard let self else { return }
+      self.recording = recording
+      if recording { self.hotkeys.unregisterAll() } else { self.applyConfig() }
+    }
 
     applyConfig()
     launcher.forgetMissing()
@@ -81,6 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     store.limit = config.historySize
     try? store.trim()
 
+    setLaunchAtLogin(config.launchAtLogin)
+    guard !recording else { return }
     hotkeys.unregisterAll()
     var bindings: [(String, String, () -> Void)] = [
       ("launcher_hotkey", config.launcherHotkey, { [weak self] in self?.launcher.toggle() }),
@@ -125,8 +139,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     launcher.notice = problems.isEmpty ? nil : problems.joined(separator: "; ")
     for problem in problems { log.error("\(problem, privacy: .public)") }
-
-    setLaunchAtLogin(config.launchAtLogin)
   }
 
   private func setLaunchAtLogin(_ enabled: Bool) {

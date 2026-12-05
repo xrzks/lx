@@ -17,8 +17,13 @@ enum Action {
   case open(URL)
   /// Show the file in Finder and close.
   case reveal(URL)
-  /// Hand the panel to a mode command, starting from `query`.
+  /// Hand the panel to a mode command, starting from `query`. From inside a mode, ⎋ in the
+  /// new one comes back to it.
   case enter(ModeCommand, query: String)
+  /// Swap the current mode for another, so ⎋ skips it, e.g. the second step of a form.
+  case replace(ModeCommand, query: String)
+  /// Leave the mode, like ⎋: back to the mode that entered it, refreshed, or to search.
+  case back
   /// Ask the mode for its output again, keeping the selection on the same row.
   case refresh
   /// Show the text in the panel; typing goes back to the results.
@@ -99,6 +104,9 @@ protocol Command: AnyObject {
 protocol ModeCommand: Command {
   var prompt: String { get }
   var placeholder: String { get }
+  /// Keys pressed with ⌘, ⌥ or ⌃ become the query as hotkey text, like `opt+space`, and lx's
+  /// own hotkeys pause so they can be recorded too.
+  var recordsHotkeys: Bool { get }
   /// Called after typing pauses; superseded calls are cancelled.
   func output(for query: String) async -> Output
   /// ↵ inside the mode; `row` is the selected row.
@@ -114,6 +122,7 @@ extension Command {
 
 extension ModeCommand {
   var takesArgument: Bool { true }
+  var recordsHotkeys: Bool { false }
   func run(_ argument: String) -> Action { .enter(self, query: argument) }
   func submit(_ query: String, row: Int) -> Action { .stay }
   func actions(_ query: String, row: Int) -> [CommandAction] { [] }
@@ -133,8 +142,10 @@ struct InlineResult {
 
 /// Every command the launcher offers, in addition to apps. Commands that need app state
 /// (like clipboard history, which ⇧⌘V also opens) are built by the app and passed in.
-@MainActor func builtInCommands(clipboard: ClipboardCommand) -> [Command] {
-  [DefineCommand(), FindCommand(), clipboard, QuitCommand()]
+@MainActor func builtInCommands(clipboard: ClipboardCommand, settings: SettingsCommand)
+  -> [Command]
+{
+  [DefineCommand(), FindCommand(), clipboard, settings, QuitCommand()]
 }
 
 /// Every inline the launcher asks, in order; the first match wins.

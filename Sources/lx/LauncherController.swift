@@ -43,7 +43,21 @@ final class LauncherController {
   private var scores: [String: Double] = [:]
   private var items: [Item] = []
   /// The command that owns the panel, or nil while searching.
-  private var mode: ModeCommand?
+  private var mode: ModeCommand? {
+    didSet { recording = mode?.recordsHotkeys ?? false }
+  }
+  /// The modes that entered the current one, innermost last, to go back to on ⎋.
+  private var parents: [(mode: ModeCommand, query: String, row: Int, id: String)] = []
+  /// A mode that records hotkeys is showing: lx's own hotkeys are paused.
+  private var recording = false {
+    didSet {
+      guard recording != oldValue else { return }
+      panel.onRecord = recording ? { [weak self] in self?.record($0) ?? false } : nil
+      onRecording?(recording)
+    }
+  }
+  /// Told when hotkey recording starts and stops, to pause the global hotkeys.
+  var onRecording: ((Bool) -> Void)?
   /// The mode was opened by its own hotkey, so ⎋ closes instead of going back to search.
   private var direct = false
   /// The mode's current rows and the preview for each.
@@ -87,6 +101,12 @@ final class LauncherController {
     panel.onActions = { [weak self] in self?.actions($0) ?? [] }
     panel.onSelect = { [weak self] in self?.select($0) }
     panel.onKey = { [weak self] in self?.key($0, $1) ?? false }
+    // A hidden recorder would keep the hotkeys paused, so closing leaves it.
+    panel.onDismiss = { [weak self] in
+      guard let self, self.recording else { return }
+      self.parents = []
+      self.mode = nil
+    }
     apps = AppIndex.scan()
     setScripts(ScriptIndex.scan())
   }
@@ -140,7 +160,25 @@ final class LauncherController {
       return
     }
     direct = true
+    parents = []
     enter(command, query: query, present: !panel.isVisible)
+  }
+
+  /// The apps and commands named like `query`, best first, as a hotkey could run them.
+  func suggestions(_ query: String, limit: Int = 8) -> [PanelRow] {
+    rank(allItems, query).prefix(limit).map { item in
+      switch item {
+      case .app(let app):
+        PanelRow(
+          title: app.name, hint: "app", icon: icon(app.path),
+          matches: Fuzzy.positions(query, app.name))
+      case .command(let command, _):
+        PanelRow(
+          title: command.name, hint: command.hint, icon: icons ? command.icon : nil,
+          matches: Fuzzy.positions(query, command.name))
+      case .inline(let result): result.row
+      }
+    }
   }
 
   // MARK: - Hotkeys
@@ -189,9 +227,9 @@ final class LauncherController {
       enterSearch()
       perform(action)
       panel.present()
-    case .enter(let command, let query):
+    case .enter(let command, let query), .replace(let command, let query):
       open(command, query: query)
-    case .stay, .refresh:
+    case .stay, .refresh, .back:
       break
     case .close, .copy, .copyObjects, .open, .reveal:
       perform(action)
@@ -216,18 +254,47 @@ final class LauncherController {
     request(query, from: command, delay: 0, present: present)
   }
 
+  /// Back to the mode that entered this one, its query and selection as they were.
+  private func back() {
+    guard let parent = parents.popLast() else {
+      if direct { dismiss() } else { enterSearch() }
+      return
+    }
+    mode = parent.mode
+    panel.setPrompt(parent.mode.prompt, placeholder: parent.mode.placeholder)
+    panel.query = parent.query
+    request(parent.query, from: parent.mode, delay: 0, restore: (parent.row, parent.id))
+  }
+
+  /// A key with ⌘, ⌥ or ⌃ in a recording mode: its hotkey text becomes the query.
+  private func record(_ event: NSEvent) -> Bool {
+    let code = UInt32(event.keyCode)
+    guard let mode, mode.recordsHotkeys, Hotkey.name(of: code) != nil else { return false }
+    let flags = event.modifierFlags
+    var mods: UInt32 = 0
+    if flags.contains(.control) { mods |= Hotkey.control }
+    if flags.contains(.option) { mods |= Hotkey.option }
+    if flags.contains(.shift) { mods |= Hotkey.shift }
+    if flags.contains(.command) { mods |= Hotkey.command }
+    let text = Hotkey(keyCode: code, modifiers: mods).text
+    panel.query = text
+    request(text, from: mode, delay: 0)
+    return true
+  }
+
   /// Asks `command` for the output of `query` once typing pauses for `delay` seconds.
-  /// `keep` leaves the selection on the same row, for refreshes.
+  /// `keep` leaves the selection on the same row, for refreshes; `restore` puts it on the
+  /// row with that id, else that index.
   private func request(
     _ query: String, from command: ModeCommand, delay: Double = 0.12, keep: Bool = false,
-    present: Bool = false
+    present: Bool = false, restore: (row: Int, id: String)? = nil
   ) {
     startPending { [weak self] in
       if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
       guard !Task.isCancelled else { return }
       let output = await command.output(for: query)
       guard !Task.isCancelled, let self, self.mode === command else { return }
-      self.show(output, keep: keep)
+      self.show(output, keep: keep, restore: restore)
       if present { self.panel.present() }
     }
   }
@@ -251,9 +318,10 @@ final class LauncherController {
     panel.busy = false
   }
 
-  private func show(_ output: Output, keep: Bool = false) {
-    let previous = keep ? panel.selectedIndex : 0
-    let previousID = modeRows.indices.contains(previous) ? modeRows[previous].id : ""
+  private func show(_ output: Output, keep: Bool = false, restore: (row: Int, id: String)? = nil) {
+    let previous = restore?.row ?? (keep ? panel.selectedIndex : 0)
+    let previousID =
+      restore?.id ?? (modeRows.indices.contains(previous) ? modeRows[previous].id : "")
     detail = nil
     modeRows = []
     switch output {
@@ -329,7 +397,16 @@ final class LauncherController {
       NSWorkspace.shared.activateFileViewerSelecting([url])
       dismiss()
     case .enter(let command, let query):
+      if let mode {
+        let row = panel.selectedIndex
+        let id = modeRows.indices.contains(row) ? modeRows[row].id : ""
+        parents.append((mode, panel.query, row, id))
+      }
       enter(command, query: query)
+    case .replace(let command, let query):
+      enter(command, query: query)
+    case .back:
+      back()
     case .refresh:
       if let mode { request(panel.query, from: mode, delay: 0, keep: true) }
     case .show(let text):
@@ -354,10 +431,11 @@ final class LauncherController {
 
   private func enterSearch() {
     // A query typed in a mode is remembered as `define word`, which offers the mode again.
-    if let mode, !panel.query.trimmingCharacters(in: .whitespaces).isEmpty {
+    if let mode, parents.isEmpty, !panel.query.trimmingCharacters(in: .whitespaces).isEmpty {
       try? queryHistory.record("\(mode.name) \(panel.query)")
     }
     cancelPending()
+    parents = []
     mode = nil
     direct = false
     detail = nil
@@ -545,10 +623,6 @@ final class LauncherController {
   }
 
   private func cancel() {
-    if mode != nil && !direct {
-      enterSearch()
-    } else {
-      dismiss()
-    }
+    if mode == nil { dismiss() } else { back() }
   }
 }

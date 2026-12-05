@@ -24,7 +24,7 @@ Shortcuts → Spotlight.
 | ⌘␣   | launcher  | search apps and commands                                    |
 | ↵    | launcher  | open the app or run the command                             |
 | ⇥    | launcher  | on a mode command (`define`, `find`), enter it              |
-| ⎋    | launcher  | leave the mode, then close                                  |
+| ⎋    | launcher  | go back a step (an editor, a mode), then close              |
 | ⇧⌘V  | clipboard | open clipboard history; the selection previews on the right |
 | ⎋    | clipboard | close                                                       |
 | ↵    | clipboard | copy the entry back to the clipboard and close              |
@@ -60,6 +60,7 @@ Commands in the launcher:
   Spotlight, up to 50 with those in your home folder first. ↵ opens one.
 - `clipboard history [query]`: the same as ⇧⌘V, but ⎋ goes back to search.
 - `search the web for [query]`: opens `search_url` with the query.
+- `lx settings`: every setting with its value, see Options.
 - `quit lx`: quits lx.
 - `<keyword> [query]`: each entry of `[quicklinks]` opens its URL with the
   query, percent-encoded, in place of `{query}`.
@@ -91,6 +92,15 @@ the top. Search looks at the first 2000 characters of each entry. Entries marked
 concealed or transient (password managers) are never recorded.
 
 ## Options
+
+`lx settings` in the launcher lists every option below with its value and what
+it does; type to filter. ↵ toggles a switch or opens an editor that checks the
+new value as you type, and ↵ again saves it; ⎋ goes back. For a hotkey, press
+the keys (lx's own hotkeys pause meanwhile) or type them. Quicklinks and hotkeys
+are added in two steps, and a hotkey's app or command is picked from matches. ⌘⌫
+resets an option or removes a quicklink or hotkey, ⌘O opens the file. Saving
+rewrites only that line, keeping comments, and never writes a file lx can't
+read.
 
 Settings live in `~/.config/lx/config.toml` (or `$XDG_CONFIG_HOME/lx`) and
 reload within two seconds of saving. Problems show as the first launcher row.

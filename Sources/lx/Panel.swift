@@ -47,6 +47,11 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   var onHistory: ((Int) -> Bool)?
   /// The ⌘K menu for a row; none means ⌘K does nothing.
   var onActions: ((Int) -> [PanelAction])?
+  /// While set, a key pressed with ⌘, ⌥ or ⌃ goes here instead of the field, for recording
+  /// a hotkey; true means it was taken.
+  var onRecord: ((NSEvent) -> Bool)?
+  /// After the panel hides, however that happened.
+  var onDismiss: (() -> Void)?
 
   /// Leaves room for an icon in front of every row; rows without one stay aligned.
   var showIcons = false {
@@ -241,6 +246,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     busy = false
     commandHeld = false
     orderOut(nil)
+    onDismiss?()
   }
 
   // MARK: - Views
@@ -493,6 +499,11 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
     if event.type == .flagsChanged {
       commandHeld = event.modifierFlags.intersection(Self.chordFlags) == .command
+    }
+    if event.type == .keyDown, !mods.isDisjoint(with: [.command, .option, .control]),
+      onRecord?(event) == true
+    {
+      return
     }
     if event.type == .keyDown, event.keyCode == 0x35, mods.isEmpty,
       !isEditing(field), !isEditing(menuField)
