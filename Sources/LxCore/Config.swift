@@ -11,6 +11,8 @@ public struct Config: Equatable, Sendable {
   public var searchURL = "https://duckduckgo.com/?q={query}"
   /// The `[quicklinks]` table, in file order.
   public var quicklinks: [Quicklink] = []
+  /// The `[hotkeys]` table, in file order.
+  public var hotkeys: [HotkeyBinding] = []
 
   public init() {}
 
@@ -30,24 +32,26 @@ public struct Config: Equatable, Sendable {
     return try parse(text)
   }
 
-  /// Parses the TOML subset lx uses: `key = "string" | integer | bool`, `#` comments, and
-  /// a `[quicklinks]` table of `keyword = "url"`.
+  /// Parses the TOML subset lx uses: `key = "string" | integer | bool`, `#` comments, a
+  /// `[quicklinks]` table of `keyword = "url"` and a `[hotkeys]` table of `"keys" = "target"`.
   public static func parse(_ text: String) throws -> Config {
     var config = Config()
-    var inQuicklinks = false
+    var table: String?
+    var seenTables: Set<String> = []
+    var bound: [Hotkey: String] = [:]
     for (index, raw) in text.components(separatedBy: .newlines).enumerated() {
       let line = stripComment(raw).trimmingCharacters(in: .whitespaces)
       if line.isEmpty { continue }
       let lineNo = index + 1
       if line.hasPrefix("[") {
-        let table = line.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
-        guard line.hasSuffix("]"), table == "quicklinks" else {
+        let name = line.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
+        guard line.hasSuffix("]"), ["quicklinks", "hotkeys"].contains(name) else {
           throw ConfigError.syntax(line: lineNo, "unknown table \(line)")
         }
-        guard !inQuicklinks else {
+        guard seenTables.insert(name).inserted else {
           throw ConfigError.syntax(line: lineNo, "duplicate table \(line)")
         }
-        inQuicklinks = true
+        table = name
         continue
       }
       guard let eq = line.firstIndex(of: "=") else {
@@ -55,7 +59,24 @@ public struct Config: Equatable, Sendable {
       }
       let key = line[..<eq].trimmingCharacters(in: .whitespaces)
       let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-      if inQuicklinks {
+      if table == "hotkeys" {
+        let keys = unquote(key)
+        let hotkey: Hotkey
+        do { hotkey = try Hotkey.parse(keys) } catch {
+          throw ConfigError.syntax(line: lineNo, String(describing: error))
+        }
+        if let other = bound[hotkey] {
+          throw ConfigError.syntax(line: lineNo, "\(keys) is already bound as \(other)")
+        }
+        bound[hotkey] = keys
+        let target = try string(value, keys, lineNo).trimmingCharacters(in: .whitespaces)
+        guard !target.isEmpty else {
+          throw ConfigError.syntax(line: lineNo, "hotkey \(keys) needs an app or command")
+        }
+        config.hotkeys.append(HotkeyBinding(keys: keys, target: target))
+        continue
+      }
+      if table == "quicklinks" {
         let keyword = unquote(key)
         guard !keyword.isEmpty, !keyword.contains(" ") else {
           throw ConfigError.syntax(line: lineNo, "quicklink keyword must be one word")

@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     try? store.trim()
 
     hotkeys.unregisterAll()
-    let bindings: [(String, String, () -> Void)] = [
+    var bindings: [(String, String, () -> Void)] = [
       ("launcher_hotkey", config.launcherHotkey, { [weak self] in self?.launcher.toggle() }),
       (
         "clipboard_hotkey", config.clipboardHotkey,
@@ -92,10 +92,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
       ),
     ]
+    for binding in config.hotkeys {
+      let target = binding.target
+      // Registered anyway: an app installed later works without touching the config.
+      if !launcher.canRun(target) {
+        problems.append("hotkey \(binding.keys): no app or command named \(target)")
+      }
+      bindings.append(
+        (
+          "hotkey", binding.keys,
+          { [weak self] in
+            if self?.launcher.run(target) == false {
+              log.error("hotkey: no app or command named \(target, privacy: .public)")
+            }
+          }
+        ))
+    }
+    var used: [Hotkey: String] = [:]
     for (name, text, action) in bindings {
       do {
-        if !hotkeys.register(try Hotkey.parse(text), action: action) {
+        let hotkey = try Hotkey.parse(text)
+        if let other = used[hotkey] {
+          problems.append("\(name) \(text) is already lx's \(other)")
+        } else if !hotkeys.register(hotkey, action: action) {
           problems.append("\(name) \(text) is taken by another app")
+        } else {
+          used[hotkey] = name
         }
       } catch {
         problems.append("\(name): \(error)")

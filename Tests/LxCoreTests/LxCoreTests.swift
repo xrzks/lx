@@ -67,6 +67,34 @@ import Testing
     #expect(throws: ConfigError.self) { try Config.parse("search_url = \"nope\"") }
   }
 
+  @Test func parsesHotkeys() throws {
+    let config = try Config.parse(
+      """
+      [hotkeys]
+      "opt+t" = "Ghostty"
+      ctrl+opt+d = "define"  # mode
+      "opt+g" = " gh swift "
+      """)
+    #expect(
+      config.hotkeys == [
+        HotkeyBinding(keys: "opt+t", target: "Ghostty"),
+        HotkeyBinding(keys: "ctrl+opt+d", target: "define"),
+        HotkeyBinding(keys: "opt+g", target: "gh swift"),
+      ])
+  }
+
+  @Test func rejectsBadHotkeys() {
+    #expect(throws: ConfigError.syntax(line: 2, "invalid hotkey \"t\"")) {
+      try Config.parse("[hotkeys]\nt = \"Ghostty\"")
+    }
+    #expect(throws: ConfigError.syntax(line: 3, "alt+t is already bound as opt+t")) {
+      try Config.parse("[hotkeys]\n\"opt+t\" = \"a\"\n\"alt+t\" = \"b\"")
+    }
+    #expect(throws: ConfigError.self) { try Config.parse("[hotkeys]\n\"opt+t\" = \" \"") }
+    #expect(throws: ConfigError.self) { try Config.parse("[hotkeys]\n\"opt+t\" = 1") }
+    #expect(throws: ConfigError.self) { try Config.parse("[hotkeys]\n[hotkeys]") }
+  }
+
   @Test func quicklinksEncodeTheQuery() {
     let link = Quicklink(keyword: "gh", url: "https://github.com/search?q={query}&type=code")
     #expect(

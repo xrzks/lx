@@ -104,12 +104,19 @@ reload within two seconds of saving. Problems show as the first launcher row.
 | `icons`            | `true`          | show app icons in the launcher              |
 | `search_url`       | DuckDuckGo      | URL for "search the web", `""` turns it off |
 | `[quicklinks]`     | none            | `keyword = "url"` entries, see Examples     |
+| `[hotkeys]`        | none            | `"hotkey" = "app or command"` entries       |
 
 URLs put the query where `{query}` is; `search_url` defaults to
 `"https://duckduckgo.com/?q={query}"`.
 
 Hotkeys combine `cmd`, `shift`, `opt` and `ctrl` with a letter, digit, `space`,
 `return`, `tab`, `f1`–`f12` or punctuation.
+
+Each `[hotkeys]` entry runs what you would type in the launcher, from anywhere:
+an app or command by its exact name, or a command followed by its argument. An
+app opens without the panel; a mode like `define` opens the panel in it, and the
+hotkey closes it again, as ⇧⌘V does; a script runs in the background and the
+panel only opens to show its output or error.
 
 ## Examples
 
@@ -123,4 +130,10 @@ search_url = "https://www.google.com/search?q={query}"
 [quicklinks]
 gh = "https://github.com/search?q={query}"
 wiki = "https://en.wikipedia.org/wiki/Special:Search?search={query}"
+
+[hotkeys]
+"opt+t" = "Ghostty"
+"ctrl+opt+d" = "define"
+"ctrl+opt+f" = "find"
+"ctrl+opt+g" = "gh swift"
 ```

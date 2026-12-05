@@ -134,13 +134,68 @@ final class LauncherController {
 
   /// Opens the panel straight into `command`, e.g. clipboard history on its hotkey; closes
   /// it when that command is already showing.
-  func open(_ command: ModeCommand) {
+  func open(_ command: ModeCommand, query: String = "") {
     if panel.isVisible && mode === command {
       dismiss()
       return
     }
     direct = true
-    enter(command, query: "", present: !panel.isVisible)
+    enter(command, query: query, present: !panel.isVisible)
+  }
+
+  // MARK: - Hotkeys
+
+  /// Whether `target`, as typed in the launcher, names an app or command.
+  func canRun(_ target: String) -> Bool { resolve(target) != nil }
+
+  /// Runs `target` from a `[hotkeys]` entry: opens an app, enters a mode like `open` does,
+  /// or runs a command, showing the panel only for output. False when nothing has the name.
+  @discardableResult
+  func run(_ target: String) -> Bool {
+    guard let item = resolve(target) else { return false }
+    switch item {
+    case .app(let app): perform(.open(URL(fileURLWithPath: app.path)))
+    case .command(let command as ModeCommand, let argument): open(command, query: argument)
+    case .command(let command, let argument): performHidden(command.run(argument))
+    case .inline: break
+    }
+    return true
+  }
+
+  /// An app or command named exactly `target` (commands first), else a command that takes
+  /// the rest as its argument, like `gh swift`.
+  private func resolve(_ target: String) -> Item? {
+    let lower = target.trimmingCharacters(in: .whitespaces).lowercased()
+    if let command = allCommands.first(where: { $0.name.lowercased() == lower }) {
+      return .command(command, argument: "")
+    }
+    if let app = apps.first(where: { $0.name.lowercased() == lower }) { return .app(app) }
+    return commandWithArgument(target).map { .command($0, argument: $1) }
+  }
+
+  /// `perform`, but slow work runs without the panel, which opens only to show output.
+  private func performHidden(_ action: Action) {
+    if panel.isVisible {
+      perform(action)
+      return
+    }
+    switch action {
+    case .wait(let work):
+      Task { [weak self] in
+        let next = await work()
+        self?.performHidden(next)
+      }
+    case .show:
+      enterSearch()
+      perform(action)
+      panel.present()
+    case .enter(let command, let query):
+      open(command, query: query)
+    case .stay, .refresh:
+      break
+    case .close, .copy, .copyObjects, .open, .reveal:
+      perform(action)
+    }
   }
 
   /// Asks `command` for its output again if it is showing, e.g. after a new clip.

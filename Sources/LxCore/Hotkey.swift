@@ -1,7 +1,7 @@
 import Foundation
 
 /// A global shortcut as Carbon wants it: a virtual key code plus modifier flags.
-public struct Hotkey: Equatable, Sendable {
+public struct Hotkey: Hashable, Sendable {
   // Carbon modifier flags (cmdKey, shiftKey, optionKey, controlKey).
   public static let command: UInt32 = 1 << 8
   public static let shift: UInt32 = 1 << 9
@@ -67,5 +67,17 @@ public enum HotkeyError: Error, Equatable, CustomStringConvertible {
     switch self {
     case .invalid(let text): "invalid hotkey \"\(text)\""
     }
+  }
+}
+
+/// A `[hotkeys]` entry: `keys` runs `target`, an app or command name as typed in the
+/// launcher, optionally followed by an argument, like `define` or `gh swift`.
+public struct HotkeyBinding: Equatable, Sendable {
+  public var keys: String
+  public var target: String
+
+  public init(keys: String, target: String) {
+    self.keys = keys
+    self.target = target
   }
 }
