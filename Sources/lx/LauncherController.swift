@@ -302,29 +302,25 @@ final class LauncherController {
     // Typing drops a pending `.wait` result and any text it showed.
     pending?.cancel()
     panel.setLayout(.list)
-    var webRow = true
-    if query.trimmingCharacters(in: .whitespaces).isEmpty {
+    let lower = query.trimmingCharacters(in: .whitespaces).lowercased()
+    if lower.isEmpty {
       items = []
     } else if let (command, argument) = commandWithArgument(query) {
       // Apps and commands named like the whole query, like Find My for `find my`, go first.
-      let lower = query.lowercased()
-      let named = allItems.filter { $0.name.lowercased().hasPrefix(lower) }
+      let named = allItems.filter { $0.name.lowercased().hasPrefix(query.lowercased()) }
       items = rank(named, query) + [.command(command, argument: argument)]
-      if command === webCommand { webRow = false }
     } else {
       items = rank(allItems, query)
-      if let result = inlines.lazy.compactMap({ $0.match(query) }).first {
-        items.insert(.inline(result), at: 0)
-      }
-      // `search the web for` alone names a command; running other modes on it is noise.
-      let lower = query.trimmingCharacters(in: .whitespaces).lowercased()
-      if allCommands.contains(where: { $0.takesArgument && $0.name.lowercased() == lower }) {
-        webRow = false
-      } else {
+      let inline = inlines.lazy.compactMap { $0.match(query) }.first
+      // Other modes and the web only when nothing is named like the query: fuzzy hits
+      // like Contacts for `cats` don't count.
+      if let inline {
+        items.insert(.inline(inline), at: 0)
+      } else if !items.contains(where: { $0.name.lowercased().hasPrefix(lower) }) {
         items += fallbacks(query, listed: items)
+        if let web = webSearch(query) { items.append(.inline(web)) }
       }
     }
-    if webRow, let web = webSearch(query) { items.append(.inline(web)) }
     var rows = items.map { item -> PanelRow in
       switch item {
       case .app(let app):

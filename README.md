@@ -46,10 +46,10 @@ converted amount; ↵ copies the number. The amount can be any arithmetic. It
 knows length, area, volume, mass, temperature, time, speed, data (`MB`, `Mb`,
 `MiB`), energy, pressure and angle units, by symbol or name.
 
-Every query ends with rows that run it in each mode, like `define …` and
+When no app or command name starts with the query and it is no calculation or
+conversion, rows follow that run it in each mode, like `define …` and
 `find …`, and a "search the web for …" row; ↵ opens `search_url` with the
-query in it. A query that is just a command's name, like `define`, gets
-neither.
+query in it.
 
 Commands in the launcher:
 
