@@ -35,6 +35,10 @@ Commands in the launcher:
   enabled in Dictionary.app, updating as you type.
 - `quit lx`: quits lx.
 
+To add a command, conform to `Command` (or `ModeCommand` for one with its own
+prompt, like `define`) in `Sources/lx/Commands` and list it in
+`builtInCommands`.
+
 Clipboard history keeps text, rich text, images and copied files in
 `~/Library/Application Support/lx`. A copy that is already in history moves to
 the top. Entries marked concealed or transient (password managers) are never
