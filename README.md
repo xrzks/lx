@@ -46,8 +46,9 @@ converted amount; ↵ copies the number. The amount can be any arithmetic. It
 knows length, area, volume, mass, temperature, time, speed, data (`MB`, `Mb`,
 `MiB`), energy, pressure and angle units, by symbol or name.
 
-Every query ends with a "search the web for …" row; ↵ opens `search_url`
-with the query in it.
+Every query ends with rows that run it in each mode, like `define …` and
+`find …`, and a "search the web for …" row; ↵ opens `search_url` with the
+query in it.
 
 Commands in the launcher:
 

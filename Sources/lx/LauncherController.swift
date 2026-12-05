@@ -308,6 +308,7 @@ final class LauncherController {
       if let result = inlines.lazy.compactMap({ $0.match(query) }).first {
         items.insert(.inline(result), at: 0)
       }
+      items += fallbacks(query, listed: items)
     }
     if let web = webSearch(query) { items.append(.inline(web)) }
     var rows = items.map { item -> PanelRow in
@@ -355,6 +356,15 @@ final class LauncherController {
     guard let command else { return nil }
     let argument = query.dropFirst(command.name.count + 1)
     return (command, argument.trimmingCharacters(in: .whitespaces))
+  }
+
+  /// `define query`, `find query` …: every mode not already listed, run on the query.
+  private func fallbacks(_ query: String, listed: [Item]) -> [Item] {
+    let text = query.trimmingCharacters(in: .whitespaces)
+    let shown = Set(listed.map(\.key))
+    return allCommands.compactMap { $0 as? ModeCommand }
+      .filter { !shown.contains("cmd:\($0.id)") }
+      .map { .command($0, argument: text) }
   }
 
   /// The last row, "search the web for …", unless `search_url` is empty.
