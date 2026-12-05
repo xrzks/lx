@@ -316,7 +316,13 @@ final class LauncherController {
       if let result = inlines.lazy.compactMap({ $0.match(query) }).first {
         items.insert(.inline(result), at: 0)
       }
-      items += fallbacks(query, listed: items)
+      // `search the web for` alone names a command; running other modes on it is noise.
+      let lower = query.trimmingCharacters(in: .whitespaces).lowercased()
+      if allCommands.contains(where: { $0.takesArgument && $0.name.lowercased() == lower }) {
+        webRow = false
+      } else {
+        items += fallbacks(query, listed: items)
+      }
     }
     if webRow, let web = webSearch(query) { items.append(.inline(web)) }
     var rows = items.map { item -> PanelRow in

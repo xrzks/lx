@@ -48,7 +48,8 @@ knows length, area, volume, mass, temperature, time, speed, data (`MB`, `Mb`,
 
 Every query ends with rows that run it in each mode, like `define …` and
 `find …`, and a "search the web for …" row; ↵ opens `search_url` with the
-query in it.
+query in it. A query that is just a command's name, like `define`, gets
+neither.
 
 Commands in the launcher:
 
