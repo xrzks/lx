@@ -37,6 +37,11 @@ Typing arithmetic in the launcher shows the result as the first row; ↵ copies
 it. It handles `+ - * / % ^`, parentheses, `pi`, `e` and `sqrt abs round floor
 ceil ln log sin cos tan`. A leading `=` forces it, e.g. `=pi`.
 
+Typing a conversion like `5 km to mi`, `100f in c` or `1/2 cup as ml` shows the
+converted amount; ↵ copies the number. The amount can be any arithmetic. It
+knows length, area, volume, mass, temperature, time, speed, data (`MB`, `Mb`,
+`MiB`), energy, pressure and angle units, by symbol or name.
+
 Commands in the launcher:
 
 - `define [word]`: shows the definition from the first matching dictionary

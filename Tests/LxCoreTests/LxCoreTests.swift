@@ -292,3 +292,37 @@ import Testing
     #expect(!cursor.isBrowsing)
   }
 }
+
+@Suite struct UnitConverterTests {
+  func convert(_ query: String) -> String? {
+    UnitConverter.convert(query).map { Calculator.format($0.value) + " " + $0.unit }
+  }
+
+  @Test func converts() {
+    #expect(convert("5 km to mi") == "3.106855961 mi")
+    #expect(convert("1 ft in in") == "12 in")
+    #expect(convert("5 in to cm") == "12.7 cm")
+    #expect(convert("2*5 kg as lbs") == "22.04622622 lbs")
+    #expect(convert("1/2 fl oz to ml") == "14.78676478 ml")
+    #expect(convert("3 miles to meters") == "4828.032 meters")
+    #expect(convert("90 min in h") == "1.5 h")
+    #expect(convert("1 GiB to MB") == "1073.741824 MB")
+    #expect(convert("100 mb to Mb") == "800 Mb")
+    #expect(convert("180 deg to rad") == "3.141592654 rad")
+  }
+
+  @Test func convertsTemperatures() {
+    #expect(convert("100f in c") == "37.77777778 c")
+    #expect(convert("-40 °C to °F") == "-40 °F")
+    #expect(convert("0 K to C") == "-273.15 C")
+  }
+
+  @Test func ignoresNonConversions() {
+    for query in [
+      "", "5 km", "km to mi", "5 km to", "5 km to s", "5 foo to m", "go to bed", "5 km mi",
+      "x km to mi",
+    ] {
+      #expect(UnitConverter.convert(query) == nil, "\(query)")
+    }
+  }
+}
