@@ -34,6 +34,50 @@ import Testing
     #expect(throws: ConfigError.self) { try Config.parse("just words") }
   }
 
+  @Test func parsesQuicklinksAndSearchURL() throws {
+    let config = try Config.parse(
+      """
+      search_url = "https://www.google.com/search?q={query}"
+
+      [quicklinks]
+      gh = "https://github.com/search?q={query}"  # code
+      "wiki" = "https://en.wikipedia.org/wiki/Special:Search?search={query}#top"
+      """)
+    #expect(config.searchURL == "https://www.google.com/search?q={query}")
+    #expect(
+      config.quicklinks == [
+        Quicklink(keyword: "gh", url: "https://github.com/search?q={query}"),
+        Quicklink(
+          keyword: "wiki", url: "https://en.wikipedia.org/wiki/Special:Search?search={query}#top"),
+      ])
+    #expect(Config().searchURL == "https://duckduckgo.com/?q={query}")
+    #expect(try Config.parse("search_url = \"\"").searchURL == "")
+  }
+
+  @Test func rejectsBadQuicklinks() {
+    #expect(throws: ConfigError.syntax(line: 1, "unknown table [nope]")) {
+      try Config.parse("[nope]")
+    }
+    #expect(throws: ConfigError.syntax(line: 3, "duplicate quicklink a")) {
+      try Config.parse("[quicklinks]\na = \"https://a/{query}\"\na = \"https://b\"")
+    }
+    #expect(throws: ConfigError.self) { try Config.parse("[quicklinks]\na = 1") }
+    #expect(throws: ConfigError.self) { try Config.parse("[quicklinks]\na = \"not a url\"") }
+    #expect(throws: ConfigError.self) { try Config.parse("[quicklinks]\n[quicklinks]") }
+    #expect(throws: ConfigError.self) { try Config.parse("search_url = \"nope\"") }
+  }
+
+  @Test func quicklinksEncodeTheQuery() {
+    let link = Quicklink(keyword: "gh", url: "https://github.com/search?q={query}&type=code")
+    #expect(
+      link.url(for: "a b&c+d#é/?")?.absoluteString
+        == "https://github.com/search?q=a%20b%26c%2Bd%23%C3%A9%2F%3F&type=code")
+    #expect(Quicklink.expand("https://x.org/{query}/{query}", query: "1")?.path == "/1/1")
+    #expect(
+      Quicklink.expand("https://x.org/", query: "ignored")?.absoluteString == "https://x.org/")
+    #expect(Quicklink.expand("no scheme {query}", query: "") == nil)
+  }
+
   @Test func missingFileGivesDefaults() throws {
     let url = URL(fileURLWithPath: "/nonexistent/lx/config.toml")
     #expect(try Config.load(from: url) == Config())

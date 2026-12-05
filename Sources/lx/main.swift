@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     watcher.start()
 
     applyConfig()
+    launcher.forgetMissing()
     let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.checkConfig() }
     RunLoop.main.add(timer, forMode: .common)
     configTimer = timer
@@ -75,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     launcher.icons = config.icons
+    launcher.quicklinks = config.quicklinks.map(QuicklinkCommand.init)
+    launcher.searchURL = config.searchURL
     store.limit = config.historySize
     try? store.trim()
 

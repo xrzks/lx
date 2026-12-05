@@ -1,7 +1,8 @@
 # lx
 
 `lx` is a minimal, local-only launcher for macOS: open apps, run your own
-scripts, look up words in the system dictionary, and search clipboard history.
+scripts, open quicklinks, look up words in the system dictionary, and search
+clipboard history.
 It runs in the background with no Dock or menu bar icon and shows a text-only
 panel set in Iosevka Term.
 
@@ -43,12 +44,17 @@ converted amount; ↵ copies the number. The amount can be any arithmetic. It
 knows length, area, volume, mass, temperature, time, speed, data (`MB`, `Mb`,
 `MiB`), energy, pressure and angle units, by symbol or name.
 
+Every query ends with a "search the web for …" row; ↵ opens `search_url`
+with the query in it.
+
 Commands in the launcher:
 
 - `define [word]`: shows the definition from the first matching dictionary
   enabled in Dictionary.app, updating as you type.
 - `clipboard history [query]`: the same as ⇧⌘V, but ⎋ goes back to search.
 - `quit lx`: quits lx.
+- `<keyword> [query]`: each entry of `[quicklinks]` opens its URL with the
+  query, percent-encoded, in place of `{query}`.
 
 Each executable in `~/.config/lx/scripts` (beside `config.toml`) is a command
 named after the file, without its extension; the folder is rescanned whenever
@@ -81,13 +87,18 @@ concealed or transient (password managers) are never recorded.
 Settings live in `~/.config/lx/config.toml` (or `$XDG_CONFIG_HOME/lx`) and
 reload within two seconds of saving. Problems show as the first launcher row.
 
-| Key                | Default         | Description                                  |
-| ------------------ | --------------- | -------------------------------------------- |
-| `launcher_hotkey`  | `"cmd+space"`   | hotkey for the launcher                      |
-| `clipboard_hotkey` | `"shift+cmd+v"` | hotkey for clipboard history                 |
-| `history_size`     | `200`           | unpinned clipboard entries to keep           |
-| `launch_at_login`  | `true`          | start lx when you log in                     |
-| `icons`            | `true`          | show app icons in the launcher               |
+| Key                | Default         | Description                                 |
+| ------------------ | --------------- | ------------------------------------------- |
+| `launcher_hotkey`  | `"cmd+space"`   | hotkey for the launcher                     |
+| `clipboard_hotkey` | `"shift+cmd+v"` | hotkey for clipboard history                |
+| `history_size`     | `200`           | unpinned clipboard entries to keep          |
+| `launch_at_login`  | `true`          | start lx when you log in                    |
+| `icons`            | `true`          | show app icons in the launcher              |
+| `search_url`       | DuckDuckGo      | URL for "search the web", `""` turns it off |
+| `[quicklinks]`     | none            | `keyword = "url"` entries, see Examples     |
+
+URLs put the query where `{query}` is; `search_url` defaults to
+`"https://duckduckgo.com/?q={query}"`.
 
 Hotkeys combine `cmd`, `shift`, `opt` and `ctrl` with a letter, digit, `space`,
 `return`, `tab`, `f1`–`f12` or punctuation.
@@ -99,4 +110,9 @@ launcher_hotkey = "opt+space"
 clipboard_hotkey = "opt+v"
 history_size = 500
 icons = false
+search_url = "https://www.google.com/search?q={query}"
+
+[quicklinks]
+gh = "https://github.com/search?q={query}"
+wiki = "https://en.wikipedia.org/wiki/Special:Search?search={query}"
 ```

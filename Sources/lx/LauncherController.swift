@@ -35,7 +35,7 @@ final class LauncherController {
   private let commands: [Command]
   private var scripts: [Script] = []
   private var scriptCommands: [Command] = []
-  private var allCommands: [Command] { commands + scriptCommands }
+  private var allCommands: [Command] { commands + scriptCommands + quicklinks }
   private let inlines: [Inline]
   private var apps: [AppItem] = []
   private var scores: [String: Double] = [:]
@@ -54,6 +54,11 @@ final class LauncherController {
 
   /// A problem to show above the results, e.g. a broken config.
   var notice: String?
+  /// From the config's `[quicklinks]`.
+  var quicklinks: [Command] = []
+  /// The config's `search_url`; empty means no "search the web" row.
+  var searchURL = ""
+  private lazy var searchIcon = Icon.symbol("globe")
 
   var icons: Bool {
     get { panel.showIcons }
@@ -78,11 +83,11 @@ final class LauncherController {
     panel.onKey = { [weak self] in self?.key($0, $1) ?? false }
     apps = AppIndex.scan()
     setScripts(ScriptIndex.scan())
-    forgetMissing()
   }
 
-  /// Drops launch counts of apps that were uninstalled and commands that are gone.
-  private func forgetMissing() {
+  /// Drops launch counts of apps that were uninstalled and commands that are gone. Call it
+  /// once quicklinks are set, or their counts go too.
+  func forgetMissing() {
     let ids = Set(allCommands.map { "cmd:\($0.id)" })
     try? frecency.prune { key in
       key.hasPrefix("cmd:") ? ids.contains(key) : FileManager.default.fileExists(atPath: key)
@@ -301,6 +306,7 @@ final class LauncherController {
         items.insert(.inline(result), at: 0)
       }
     }
+    if let web = webSearch(query) { items.append(.inline(web)) }
     var rows = items.map { item -> PanelRow in
       switch item {
       case .app(let app):
@@ -346,6 +352,16 @@ final class LauncherController {
     guard let command else { return nil }
     let argument = query.dropFirst(command.name.count + 1)
     return (command, argument.trimmingCharacters(in: .whitespaces))
+  }
+
+  /// The last row, "search the web for …", unless `search_url` is empty.
+  private func webSearch(_ query: String) -> InlineResult? {
+    let text = query.trimmingCharacters(in: .whitespaces)
+    guard !text.isEmpty, !searchURL.isEmpty, let url = Quicklink.expand(searchURL, query: text)
+    else { return nil }
+    return InlineResult(
+      row: PanelRow(title: "search the web for “\(text)”", hint: "search", icon: searchIcon),
+      action: .open(url))
   }
 
   private func icon(_ path: String) -> NSImage? {
