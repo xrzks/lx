@@ -17,6 +17,7 @@ final class ClipboardController {
     panel.onSubmit = { [weak self] in self?.copy($0) }
     panel.onCancel = { [weak self] in self?.panel.dismiss() }
     panel.onKey = { [weak self] in self?.key($0, $1) ?? false }
+    panel.onActions = { [weak self] in self?.actions($0) ?? [] }
   }
 
   func toggle() {
@@ -80,22 +81,40 @@ final class ClipboardController {
     panel.dismiss()
   }
 
+  private func togglePin(_ entry: ClipEntry) {
+    try? store.setPinned(id: entry.id, !entry.pinned)
+    reload(keep: entry.id)
+  }
+
+  private func delete(_ entry: ClipEntry) {
+    try? store.delete(id: entry.id)
+    reload(keep: -1)
+  }
+
   /// ⌘P pins or unpins, ⌘⌫ deletes.
   private func key(_ event: NSEvent, _ index: Int) -> Bool {
     let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
     guard mods == .command, shown.indices.contains(index) else { return false }
     let entry = shown[index]
     switch event.keyCode {
-    case 0x23:  // p
-      try? store.setPinned(id: entry.id, !entry.pinned)
-      reload(keep: entry.id)
-    case 0x33:  // delete
-      try? store.delete(id: entry.id)
-      reload(keep: -1)
-    default:
-      return false
+    case 0x23: togglePin(entry)  // p
+    case 0x33: delete(entry)  // delete
+    default: return false
     }
     return true
+  }
+
+  /// The ⌘K menu: the same actions as the shortcuts.
+  private func actions(_ index: Int) -> [PanelAction] {
+    guard shown.indices.contains(index) else { return [] }
+    let entry = shown[index]
+    return [
+      PanelAction(title: "copy", key: "↵") { [weak self] in self?.copy(index) },
+      PanelAction(title: entry.pinned ? "unpin" : "pin", key: "⌘P") { [weak self] in
+        self?.togglePin(entry)
+      },
+      PanelAction(title: "delete", key: "⌘⌫") { [weak self] in self?.delete(entry) },
+    ]
   }
 
   private static let dateFormat: DateFormatter = {

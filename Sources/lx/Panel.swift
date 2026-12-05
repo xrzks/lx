@@ -1,4 +1,5 @@
 import AppKit
+import LxCore
 
 /// One row of the result list: text on the left, a dim hint on the right.
 struct PanelRow {
@@ -6,6 +7,13 @@ struct PanelRow {
   var hint = ""
   var dim = false
   var icon: NSImage?
+}
+
+/// One entry of the ⌘K menu; `key` is its shortcut, shown as the hint.
+struct PanelAction {
+  var title: String
+  var key = ""
+  var run: () -> Void
 }
 
 /// The floating text-only panel both modes share: a prompt and query line, then a list,
@@ -31,6 +39,8 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   var onTab: ((Int) -> Bool)?
   var onCancel: (() -> Void)?
   var onKey: ((NSEvent, Int) -> Bool)?
+  /// The ⌘K menu for a row; none means ⌘K does nothing.
+  var onActions: ((Int) -> [PanelAction])?
 
   /// Leaves room for an icon in front of every row; rows without one stay aligned.
   var showIcons = false {
@@ -50,6 +60,14 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   private var rows: [PanelRow] = []
   private var layoutMode = Layout.list
+  /// While the ⌘K menu is open: its actions and what to restore when it closes.
+  private var actionMenu: Menu?
+  private struct Menu {
+    let actions: [PanelAction]
+    var shown: [PanelAction]
+    let rows: [PanelRow], selection: Int, query: String, prompt: String, placeholder: String
+    let layout: Layout, collapsed: Bool
+  }
   private let size: NSSize
   private static let queryHeight: CGFloat = 52
 
@@ -89,12 +107,17 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   // MARK: - Public API
 
+  /// While the ⌘K menu is open, `query` and `selectedIndex` still report what it replaced,
+  /// so controllers never see it.
   var query: String {
-    get { field.stringValue }
-    set { field.stringValue = newValue }
+    get { actionMenu?.query ?? field.stringValue }
+    set {
+      closeMenu()
+      field.stringValue = newValue
+    }
   }
 
-  var selectedIndex: Int { table.selectedRow }
+  var selectedIndex: Int { actionMenu?.selection ?? table.selectedRow }
 
   func setPrompt(_ text: String, placeholder: String) {
     prompt.stringValue = text
@@ -108,8 +131,13 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     layoutPanel()
   }
 
-  /// Replaces the rows and selects `select` (clamped).
+  /// Replaces the rows and selects `select` (clamped). Closes the ⌘K menu.
   func setRows(_ rows: [PanelRow], select: Int = 0) {
+    closeMenu()
+    show(rows, select: select)
+  }
+
+  private func show(_ rows: [PanelRow], select: Int) {
     self.rows = rows
     table.reloadData()
     let index = rows.isEmpty ? -1 : min(max(select, 0), rows.count - 1)
@@ -119,7 +147,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     } else {
       table.deselectAll(nil)
     }
-    onSelect?(index)
+    if actionMenu == nil { onSelect?(index) }
   }
 
   func showDetail(text: String) {
@@ -151,6 +179,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   }
 
   func dismiss() {
+    closeMenu()
     orderOut(nil)
   }
 
@@ -297,7 +326,16 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   // MARK: - Keyboard
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if onKey?(event, selectedIndex) == true { return true }
+    let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if mods == .command, event.keyCode == 0x28 {  // k
+      if actionMenu == nil { openMenu() } else { closeMenu() }
+      return true
+    }
+    // Shortcuts still act on the item the menu was opened for.
+    if onKey?(event, selectedIndex) == true {
+      closeMenu()
+      return true
+    }
     return super.performKeyEquivalent(with: event)
   }
 
@@ -306,7 +344,11 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       field.stringValue = field.stringValue.split(whereSeparator: \.isNewline).joined(
         separator: " ")
     }
-    onQuery?(field.stringValue)
+    if actionMenu != nil {
+      filterMenu()
+    } else {
+      onQuery?(field.stringValue)
+    }
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -315,9 +357,11 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     case #selector(NSResponder.moveDown(_:)): move(1)
     case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)): move(-8)
     case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)): move(8)
-    case #selector(NSResponder.insertNewline(_:)): onSubmit?(selectedIndex)
-    case #selector(NSResponder.insertTab(_:)): return onTab?(selectedIndex) ?? false
-    case #selector(NSResponder.cancelOperation(_:)): onCancel?()
+    case #selector(NSResponder.insertNewline(_:)): submit(table.selectedRow)
+    case #selector(NSResponder.insertTab(_:)):
+      return actionMenu != nil || onTab?(selectedIndex) == true
+    case #selector(NSResponder.cancelOperation(_:)):
+      if actionMenu != nil { closeMenu() } else { onCancel?() }
     default: return false
     }
     return true
@@ -333,13 +377,58 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       return
     }
     guard !rows.isEmpty else { return }
-    let next = min(max(selectedIndex + delta, 0), rows.count - 1)
+    let next = min(max(table.selectedRow + delta, 0), rows.count - 1)
     table.selectRowIndexes([next], byExtendingSelection: false)
     table.scrollRowToVisible(next)
   }
 
   @objc private func doubleClicked() {
-    if table.clickedRow >= 0 { onSubmit?(table.clickedRow) }
+    if table.clickedRow >= 0 { submit(table.clickedRow) }
+  }
+
+  private func submit(_ index: Int) {
+    guard let menu = actionMenu else {
+      onSubmit?(index)
+      return
+    }
+    guard menu.shown.indices.contains(index) else { return }
+    closeMenu()
+    menu.shown[index].run()
+  }
+
+  // MARK: - Action menu
+
+  /// Swaps the list for the selected row's actions, filtered by the query.
+  private func openMenu() {
+    let actions = onActions?(selectedIndex) ?? []
+    guard !actions.isEmpty else { return }
+    actionMenu = Menu(
+      actions: actions, shown: actions, rows: rows, selection: selectedIndex, query: query,
+      prompt: prompt.stringValue, placeholder: field.placeholderString ?? "",
+      layout: layoutMode, collapsed: collapsed)
+    setPrompt("actions ›", placeholder: "filter")
+    field.stringValue = ""
+    setLayout(.list)
+    collapsed = false
+    filterMenu()
+  }
+
+  private func filterMenu() {
+    guard var menu = actionMenu else { return }
+    menu.shown = menu.actions.filter { Fuzzy.score(field.stringValue, $0.title) != nil }
+    self.actionMenu = menu
+    show(menu.shown.map { PanelRow(title: $0.title, hint: $0.key) }, select: 0)
+  }
+
+  /// Puts back the list, query and selection the menu replaced.
+  private func closeMenu() {
+    guard let menu = actionMenu else { return }
+    self.actionMenu = nil
+    setPrompt(menu.prompt, placeholder: menu.placeholder)
+    field.stringValue = menu.query
+    setLayout(menu.layout)
+    collapsed = menu.collapsed
+    show(menu.rows, select: menu.selection)
   }
 
   func windowDidResignKey(_ notification: Notification) {
@@ -363,7 +452,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
-    onSelect?(selectedIndex)
+    if actionMenu == nil { onSelect?(table.selectedRow) }
   }
 }
 

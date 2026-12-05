@@ -27,6 +27,7 @@ Shortcuts → Spotlight.
 | ↵   | clipboard | copy the entry back to the clipboard and close           |
 | ⌘P  | clipboard | pin or unpin (pinned entries never age out)              |
 | ⌘⌫  | clipboard | delete the entry                                         |
+| ⌘K  | both      | actions for the selection; type to filter, ⎋ goes back   |
 | ↑ ↓ | both      | move the selection (scroll the definition when defining) |
 
 Typing arithmetic in the launcher shows the result as the first row; ↵ copies

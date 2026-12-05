@@ -58,6 +58,7 @@ final class LauncherController {
     panel.onSubmit = { [weak self] in self?.submit($0) }
     panel.onTab = { [weak self] in self?.tab($0) ?? false }
     panel.onCancel = { [weak self] in self?.cancel() }
+    panel.onActions = { [weak self] in self?.actions($0) ?? [] }
     apps = AppIndex.scan()
   }
 
@@ -181,8 +182,8 @@ final class LauncherController {
       }
     }
     if let notice { rows.insert(PanelRow(title: "! \(notice)", dim: true), at: 0) }
-    panel.collapsed = rows.isEmpty
     panel.setRows(rows, select: notice == nil ? 0 : 1)
+    panel.collapsed = rows.isEmpty
   }
 
   /// `define word` → the define command and "word".
@@ -235,6 +236,30 @@ final class LauncherController {
     try? frecency.record(item.key)
     perform(command.run(argument))
     return true
+  }
+
+  /// The ⌘K menu: ↵ first, then what else the item offers.
+  private func actions(_ row: Int) -> [PanelAction] {
+    guard mode == nil, let item = item(at: row) else { return [] }
+    let submit: () -> Void = { [weak self] in self?.submit(row) }
+    switch item {
+    case .app(let app):
+      let url = URL(fileURLWithPath: app.path)
+      return [
+        PanelAction(title: "open", key: "↵", run: submit),
+        PanelAction(title: "show in finder") { [weak self] in
+          NSWorkspace.shared.activateFileViewerSelecting([url])
+          self?.dismiss()
+        },
+        PanelAction(title: "copy path") { [weak self] in self?.perform(.copy(app.path)) },
+      ]
+    case .command:
+      return [PanelAction(title: "run", key: "↵", run: submit)]
+    case .inline(let result):
+      return [
+        PanelAction(title: result.row.hint.isEmpty ? "run" : result.row.hint, key: "↵", run: submit)
+      ]
+    }
   }
 
   private func cancel() {
