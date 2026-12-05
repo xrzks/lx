@@ -360,3 +360,51 @@ import Testing
     }
   }
 }
+
+@Suite struct ScriptTests {
+  @Test func readsHeaders() {
+    let header = ScriptIndex.parseHeader(
+      """
+      #!/bin/sh
+      # lx.name: Say Hello
+      #lx.mode: List
+      echo hi
+      """)
+    #expect(header.name == "Say Hello")
+    #expect(header.mode == .list)
+    #expect(ScriptIndex.parseHeader("// lx.name: js thing\n").name == "js thing")
+    #expect(ScriptIndex.parseHeader("-- lx.mode: run").mode == .run)
+  }
+
+  @Test func ignoresHeadersPastTenLinesAndOutsideComments() {
+    let late = String(repeating: "#\n", count: 10) + "# lx.name: late"
+    #expect(ScriptIndex.parseHeader(late).name == nil)
+    #expect(ScriptIndex.parseHeader("echo lx.name: x").name == nil)
+    #expect(ScriptIndex.parseHeader("# lx.name:   ").name == nil)
+  }
+
+  @Test func scansExecutables() throws {
+    let fm = FileManager.default
+    let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: dir) }
+    try fm.createDirectory(
+      at: dir.appendingPathComponent("folder"), withIntermediateDirectories: true)
+    let files = [
+      ("b.sh", "#!/bin/sh\n# lx.mode: list\n", 0o755), ("a.py", "#!/usr/bin/env python3\n", 0o755),
+      ("notes.txt", "", 0o644), (".hidden", "", 0o755),
+    ]
+    for (name, text, mode) in files {
+      let path = dir.appendingPathComponent(name).path
+      fm.createFile(atPath: path, contents: Data(text.utf8), attributes: [.posixPermissions: mode])
+    }
+    let scripts = ScriptIndex.scan(dir)
+    #expect(scripts.map(\.name) == ["a", "b"])
+    #expect(scripts.map(\.mode) == [.run, .list])
+    #expect(scripts[1].file == "b.sh")
+  }
+
+  @Test func scriptsSitBesideConfig() {
+    let config = URL(fileURLWithPath: "/tmp/xdg/lx/config.toml")
+    #expect(ScriptIndex.directory(config: config).path == "/tmp/xdg/lx/scripts")
+  }
+}

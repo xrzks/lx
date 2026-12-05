@@ -19,6 +19,11 @@ enum Action {
   case enter(ModeCommand, query: String)
   /// Ask the mode for its output again, keeping the selection on the same row.
   case refresh
+  /// Show the text in the panel; typing goes back to the results.
+  case show(String)
+  /// Keep the panel while slow work runs, then do what it returns. Closing the panel or
+  /// typing drops the result.
+  case wait(@MainActor () async -> Action)
 }
 
 /// What a mode command shows for its query. The layout follows from the case.
@@ -77,6 +82,11 @@ protocol Command: AnyObject {
   /// Shown in the list and fuzzy-matched against the query.
   var name: String { get }
   var icon: NSImage? { get }
+  /// The dim hint beside the name, "command" unless set.
+  var hint: String { get }
+  /// Whether typing the name, a space and more offers it alone with the rest as `argument`.
+  /// Mode commands always do.
+  var takesArgument: Bool { get }
   /// Runs on ↵. `argument` is the text typed after the name, if any.
   func run(_ argument: String) -> Action
 }
@@ -95,7 +105,13 @@ protocol ModeCommand: Command {
   func actions(_ query: String, row: Int) -> [CommandAction]
 }
 
+extension Command {
+  var hint: String { "command" }
+  var takesArgument: Bool { false }
+}
+
 extension ModeCommand {
+  var takesArgument: Bool { true }
   func run(_ argument: String) -> Action { .enter(self, query: argument) }
   func submit(_ query: String, row: Int) -> Action { .stay }
   func actions(_ query: String, row: Int) -> [CommandAction] { [] }

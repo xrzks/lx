@@ -1,8 +1,9 @@
 # lx
 
-`lx` is a minimal, local-only launcher for macOS: open apps, look up words in
-the system dictionary, and search clipboard history. It runs in the background
-with no Dock or menu bar icon and shows a text-only panel set in Iosevka Term.
+`lx` is a minimal, local-only launcher for macOS: open apps, run your own
+scripts, look up words in the system dictionary, and search clipboard history.
+It runs in the background with no Dock or menu bar icon and shows a text-only
+panel set in Iosevka Term.
 
 ## Install
 
@@ -48,6 +49,18 @@ Commands in the launcher:
   enabled in Dictionary.app, updating as you type.
 - `clipboard history [query]`: the same as ⇧⌘V, but ⎋ goes back to search.
 - `quit lx`: quits lx.
+
+Each executable in `~/.config/lx/scripts` (beside `config.toml`) is a command
+named after the file, without its extension; the folder is rescanned whenever
+the launcher opens. ↵ runs it with the text typed after the name as `$1`. Its
+output shows in the panel; with no output the panel closes, and on failure it
+shows stderr. Scripts run through `/usr/bin/env`, so a shebang works, with
+Homebrew's and `~/.local/bin` on `PATH`, and are stopped after 10 seconds.
+Comments in the first ten lines (`#`, `//` or `--`) can set:
+
+- `lx.name: <name>`: the name shown instead of the file name.
+- `lx.mode: list`: make it a mode. It re-runs as you type with the query as
+  `$1`, each line of output is a row, and ↵ copies the selected line.
 
 To add a command, conform to `Command` (or `ModeCommand` for one with its own
 prompt, like `define`) in `Sources/lx/Commands` and list it in

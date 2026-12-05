@@ -33,6 +33,9 @@ final class LauncherController {
   private let queryHistory: QueryHistory
   private var historyCursor = HistoryCursor()
   private let commands: [Command]
+  private var scripts: [Script] = []
+  private var scriptCommands: [Command] = []
+  private var allCommands: [Command] { commands + scriptCommands }
   private let inlines: [Inline]
   private var apps: [AppItem] = []
   private var scores: [String: Double] = [:]
@@ -74,12 +77,13 @@ final class LauncherController {
     panel.onSelect = { [weak self] in self?.select($0) }
     panel.onKey = { [weak self] in self?.key($0, $1) ?? false }
     apps = AppIndex.scan()
+    setScripts(ScriptIndex.scan())
     forgetMissing()
   }
 
   /// Drops launch counts of apps that were uninstalled and commands that are gone.
   private func forgetMissing() {
-    let ids = Set(commands.map { "cmd:\($0.id)" })
+    let ids = Set(allCommands.map { "cmd:\($0.id)" })
     try? frecency.prune { key in
       key.hasPrefix("cmd:") ? ids.contains(key) : FileManager.default.fileExists(atPath: key)
     }
@@ -95,14 +99,22 @@ final class LauncherController {
     panel.present()
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let fresh = AppIndex.scan()
+      let freshScripts = ScriptIndex.scan()
       DispatchQueue.main.async {
-        guard let self, fresh != self.apps else { return }
+        guard let self, fresh != self.apps || freshScripts != self.scripts else { return }
         self.apps = fresh
+        self.setScripts(freshScripts)
         self.forgetMissing()
         self.scores = (try? self.frecency.scores()) ?? [:]
         if self.mode == nil { self.queryChanged(self.panel.query) }
       }
     }
+  }
+
+  private func setScripts(_ fresh: [Script]) {
+    guard fresh != scripts else { return }
+    scripts = fresh
+    scriptCommands = ScriptCommand.all(fresh)
   }
 
   func dismiss() {
@@ -233,6 +245,22 @@ final class LauncherController {
       enter(command, query: query)
     case .refresh:
       if let mode { request(panel.query, from: mode, delay: 0, keep: true) }
+    case .show(let text):
+      items = []
+      show(.text(text))
+    case .wait(let work):
+      pending?.cancel()
+      items = []
+      modeRows = []
+      detail = nil
+      panel.setLayout(.list)
+      panel.setRows([PanelRow(title: "running…", dim: true)])
+      panel.collapsed = false
+      pending = Task { [weak self] in
+        let action = await work()
+        guard !Task.isCancelled, let self, self.panel.isVisible else { return }
+        self.perform(action)
+      }
     }
   }
 
@@ -259,12 +287,15 @@ final class LauncherController {
       request(query, from: mode)
       return
     }
+    // Typing drops a pending `.wait` result and any text it showed.
+    pending?.cancel()
+    panel.setLayout(.list)
     if query.trimmingCharacters(in: .whitespaces).isEmpty {
       items = []
-    } else if let (command, argument) = modeWithArgument(query) {
+    } else if let (command, argument) = commandWithArgument(query) {
       items = [.command(command, argument: argument)]
     } else {
-      let all = apps.map(Item.app) + commands.map { .command($0, argument: "") }
+      let all = apps.map(Item.app) + allCommands.map { .command($0, argument: "") }
       items = Ranker.rank(all, query: query, name: \.name) { [scores] in scores[$0.key] ?? 0 }
       if let result = inlines.lazy.compactMap({ $0.match(query) }).first {
         items.insert(.inline(result), at: 0)
@@ -275,7 +306,7 @@ final class LauncherController {
       case .app(let app):
         return PanelRow(title: item.name, hint: "app", icon: icon(app.path))
       case .command(let command, _):
-        return PanelRow(title: item.name, hint: "command", icon: icons ? command.icon : nil)
+        return PanelRow(title: item.name, hint: command.hint, icon: icons ? command.icon : nil)
       case .inline(var result):
         if !icons { result.row.icon = nil }
         return result.row
@@ -306,15 +337,15 @@ final class LauncherController {
     return true
   }
 
-  /// `define word` → the define command and "word".
-  private func modeWithArgument(_ query: String) -> (ModeCommand, String)? {
+  /// `define word` → the define command and "word". The longest matching name wins.
+  private func commandWithArgument(_ query: String) -> (Command, String)? {
     let lower = query.lowercased()
-    for case let command as ModeCommand in commands
-    where lower.hasPrefix(command.name.lowercased() + " ") {
-      let argument = query.dropFirst(command.name.count + 1)
-      return (command, argument.trimmingCharacters(in: .whitespaces))
-    }
-    return nil
+    let command = allCommands.filter {
+      $0.takesArgument && lower.hasPrefix($0.name.lowercased() + " ")
+    }.max { $0.name.count < $1.name.count }
+    guard let command else { return nil }
+    let argument = query.dropFirst(command.name.count + 1)
+    return (command, argument.trimmingCharacters(in: .whitespaces))
   }
 
   private func icon(_ path: String) -> NSImage? {
