@@ -69,13 +69,12 @@ final class ClipboardWatcher {
     return nil
   }
 
-  /// Puts an entry back on the pasteboard. The next poll then moves it to the top.
-  static func write(_ entry: ClipEntry, store: ClipboardStore) {
-    let pb = NSPasteboard.general
-    pb.clearContents()
+  /// What to write to the pasteboard to put an entry back. The next poll then moves it to
+  /// the top.
+  static func objects(_ entry: ClipEntry, store: ClipboardStore) -> [NSPasteboardWriting] {
     switch entry.kind {
     case .text:
-      pb.setString(entry.text, forType: .string)
+      return [entry.text as NSString]
     case .rich:
       let item = NSPasteboardItem()
       item.setString(entry.text, forType: .string)
@@ -83,17 +82,17 @@ final class ClipboardWatcher {
         if let rtf = rich.rtf { item.setData(rtf, forType: .rtf) }
         if let html = rich.html { item.setData(html, forType: .html) }
       }
-      pb.writeObjects([item])
+      return [item]
     case .image:
-      guard let url = store.imageURL(entry), let png = try? Data(contentsOf: url) else { return }
+      guard let url = store.imageURL(entry), let png = try? Data(contentsOf: url) else { return [] }
       let item = NSPasteboardItem()
       item.setData(png, forType: .png)
       if let tiff = NSBitmapImageRep(data: png)?.tiffRepresentation {
         item.setData(tiff, forType: .tiff)
       }
-      pb.writeObjects([item])
+      return [item]
     case .files:
-      pb.writeObjects(entry.files.map { URL(fileURLWithPath: $0) as NSURL })
+      return entry.files.map { URL(fileURLWithPath: $0) as NSURL }
     }
   }
 }

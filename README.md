@@ -17,20 +17,21 @@ Shortcuts → Spotlight.
 
 ## Usage
 
-| Key | Panel     | Action                                                   |
-| --- | --------- | -------------------------------------------------------- |
-| ⌘␣  | launcher  | search apps and commands                                 |
-| ↵   | launcher  | open the app or run the command                          |
-| ⇥   | launcher  | on `define`, switch into define mode                     |
-| ⎋   | launcher  | leave define mode, then close                            |
-| ⇧⌘V | clipboard | search history; the selection previews on the right      |
-| ↵   | clipboard | copy the entry back to the clipboard and close           |
-| ⌘P  | clipboard | pin or unpin (pinned entries never age out)              |
-| ⌘⌫  | clipboard | delete the entry                                         |
-| ⌘K  | both      | actions for the selection; type to filter, ⎋ goes back   |
-| ↑ ↓ | both      | move the selection (scroll the definition when defining) |
-| ↑   | launcher  | on an empty query, recall past queries; ↓ goes back      |
-| ↑   | launcher  | on `=`, recall past calculations only                    |
+| Key | Panel     | Action                                                      |
+| --- | --------- | ----------------------------------------------------------- |
+| ⌘␣  | launcher  | search apps and commands                                    |
+| ↵   | launcher  | open the app or run the command                             |
+| ⇥   | launcher  | on a mode command (`define`, `clipboard history`), enter it |
+| ⎋   | launcher  | leave the mode, then close                                  |
+| ⇧⌘V | clipboard | open clipboard history; the selection previews on the right |
+| ⎋   | clipboard | close                                                       |
+| ↵   | clipboard | copy the entry back to the clipboard and close              |
+| ⌘P  | clipboard | pin or unpin (pinned entries never age out)                 |
+| ⌘⌫  | clipboard | delete the entry                                            |
+| ⌘K  | both      | actions for the selection; type to filter, ⎋ goes back      |
+| ↑ ↓ | both      | move the selection (scroll the definition when defining)    |
+| ↑   | launcher  | on an empty query, recall past queries; ↓ goes back         |
+| ↑   | launcher  | on `=`, recall past calculations only                       |
 
 Typing arithmetic in the launcher shows the result as the first row; ↵ copies
 it. It handles `+ - * / % ^`, parentheses, `pi`, `e` and `sqrt abs round floor
@@ -40,11 +41,14 @@ Commands in the launcher:
 
 - `define [word]`: shows the definition from the first matching dictionary
   enabled in Dictionary.app, updating as you type.
+- `clipboard history [query]`: the same as ⇧⌘V, but ⎋ goes back to search.
 - `quit lx`: quits lx.
 
 To add a command, conform to `Command` (or `ModeCommand` for one with its own
 prompt, like `define`) in `Sources/lx/Commands` and list it in
-`builtInCommands`. For a result that appears while searching, like the
+`builtInCommands`. A mode can show text, a list, or a list with a preview, and
+offer per-row actions in ⌘K whose ⌘ shortcuts also work from the list, as
+clipboard history does. For a result that appears while searching, like the
 calculator, conform to `Inline` and list it in `builtInInlines`. Extensions
 never touch the panel: they return an `Action` or `Output` and the launcher
 renders it.

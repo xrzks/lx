@@ -7,6 +7,8 @@ struct PanelRow {
   var hint = ""
   var dim = false
   var icon: NSImage?
+  /// Identifies the row across refreshes, so the selection can stay on it.
+  var id = ""
 }
 
 /// One entry of the ⌘K menu; `key` is its shortcut, shown as the hint.
@@ -16,7 +18,7 @@ struct PanelAction {
   var run: () -> Void
 }
 
-/// The floating text-only panel both modes share: a prompt and query line, then a list,
+/// The floating text-only panel: a prompt and query line, then a list,
 /// a detail pane, or both side by side.
 final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDataSource,
   NSTableViewDelegate

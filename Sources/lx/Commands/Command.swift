@@ -11,10 +11,14 @@ enum Action {
   case stay
   /// Put the text on the clipboard and close.
   case copy(String)
+  /// Put these objects (rich text, images, file URLs) on the clipboard and close.
+  case copyObjects([NSPasteboardWriting])
   /// Open a file, app or URL and close.
   case open(URL)
   /// Hand the panel to a mode command, starting from `query`.
   case enter(ModeCommand, query: String)
+  /// Ask the mode for its output again, keeping the selection on the same row.
+  case refresh
 }
 
 /// What a mode command shows for its query. The layout follows from the case.
@@ -25,6 +29,43 @@ enum Output {
   case text(String)
   /// A list; ↵ passes the selected index to `submit`.
   case rows([PanelRow])
+  /// A list with a preview of the selected row beside it, asked for on every move.
+  case list([PanelRow], detail: (Int) -> Detail)
+}
+
+/// The preview beside a `.list`, with a dim line of facts below it.
+enum Detail {
+  case text(String, meta: String = "")
+  case image(NSImage?, meta: String = "")
+}
+
+/// One entry of a mode's ⌘K menu.
+struct CommandAction {
+  enum Key {
+    /// Shown as ↵; the list's ↵ goes to `submit`, so list it first when it does the same.
+    case enter
+    /// ⌘ plus this key, which also runs it straight from the list, e.g. "p" or "⌫".
+    case command(Character)
+
+    var label: String {
+      switch self {
+      case .enter: "↵"
+      case .command(let key): "⌘" + key.uppercased()
+      }
+    }
+
+    func matches(_ event: NSEvent) -> Bool {
+      guard case .command(let key) = self,
+        event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
+      else { return false }
+      if key == "⌫" { return event.keyCode == 0x33 }
+      return event.charactersIgnoringModifiers?.lowercased() == String(key)
+    }
+  }
+
+  var title: String
+  var key: Key?
+  var run: () -> Action
 }
 
 /// A launcher entry that is not an app. Write a type conforming to `Command` (or
@@ -50,11 +91,14 @@ protocol ModeCommand: Command {
   func output(for query: String) async -> Output
   /// ↵ inside the mode; `row` is the selected row.
   func submit(_ query: String, row: Int) -> Action
+  /// The ⌘K menu for `row`; their ⌘ shortcuts work from the list too.
+  func actions(_ query: String, row: Int) -> [CommandAction]
 }
 
 extension ModeCommand {
   func run(_ argument: String) -> Action { .enter(self, query: argument) }
   func submit(_ query: String, row: Int) -> Action { .stay }
+  func actions(_ query: String, row: Int) -> [CommandAction] { [] }
 }
 
 /// Looks at every launcher query and may offer one result above the apps, like `2+2`.
@@ -69,8 +113,11 @@ struct InlineResult {
   var action: Action
 }
 
-/// Every command the launcher offers, in addition to apps.
-@MainActor let builtInCommands: [Command] = [DefineCommand(), QuitCommand()]
+/// Every command the launcher offers, in addition to apps. Commands that need app state
+/// (like clipboard history, which ⇧⌘V also opens) are built by the app and passed in.
+@MainActor func builtInCommands(clipboard: ClipboardCommand) -> [Command] {
+  [DefineCommand(), clipboard, QuitCommand()]
+}
 
 /// Every inline the launcher asks, in order; the first match wins.
 @MainActor let builtInInlines: [Inline] = [CalculatorInline()]

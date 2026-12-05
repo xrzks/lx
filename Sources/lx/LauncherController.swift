@@ -39,6 +39,11 @@ final class LauncherController {
   private var items: [Item] = []
   /// The command that owns the panel, or nil while searching.
   private var mode: ModeCommand?
+  /// The mode was opened by its own hotkey, so ⎋ closes instead of going back to search.
+  private var direct = false
+  /// The mode's current rows and the preview for each.
+  private var modeRows: [PanelRow] = []
+  private var detail: ((Int) -> Detail)?
   /// The mode's pending `output`, cancelled by the next edit.
   private var pending: Task<Void, Never>?
 
@@ -52,10 +57,10 @@ final class LauncherController {
     set { panel.showIcons = newValue }
   }
 
-  init(frecency: Frecency, history: QueryHistory) {
+  init(frecency: Frecency, history: QueryHistory, commands: [Command]) {
     self.frecency = frecency
     queryHistory = history
-    commands = builtInCommands
+    self.commands = commands
     inlines = builtInInlines
     panel.onQuery = { [weak self] in
       self?.historyCursor.reset()
@@ -66,6 +71,8 @@ final class LauncherController {
     panel.onTab = { [weak self] in self?.tab($0) ?? false }
     panel.onCancel = { [weak self] in self?.cancel() }
     panel.onActions = { [weak self] in self?.actions($0) ?? [] }
+    panel.onSelect = { [weak self] in self?.select($0) }
+    panel.onKey = { [weak self] in self?.key($0, $1) ?? false }
     apps = AppIndex.scan()
   }
 
@@ -91,45 +98,105 @@ final class LauncherController {
     panel.dismiss()
   }
 
+  /// Opens the panel straight into `command`, e.g. clipboard history on its hotkey; closes
+  /// it when that command is already showing.
+  func open(_ command: ModeCommand) {
+    if panel.isVisible && mode === command {
+      dismiss()
+      return
+    }
+    direct = true
+    enter(command, query: "", present: !panel.isVisible)
+  }
+
+  /// Asks `command` for its output again if it is showing, e.g. after a new clip.
+  func refresh(_ command: ModeCommand) {
+    guard panel.isVisible, mode === command else { return }
+    request(panel.query, from: command, delay: 0, keep: true)
+  }
+
   // MARK: - Modes
 
-  /// Hands the panel to `command`, starting from `query`.
-  private func enter(_ command: ModeCommand, query: String) {
+  /// Hands the panel to `command`, starting from `query`. With `present`, the panel shows
+  /// once the first output is in, so it opens at the right size.
+  private func enter(_ command: ModeCommand, query: String, present: Bool = false) {
     mode = command
     panel.setPrompt(command.prompt, placeholder: command.placeholder)
     panel.query = query
-    show(.none)
-    request(query, from: command, delay: 0)
+    if !present { show(.none) }
+    request(query, from: command, delay: 0, present: present)
   }
 
   /// Asks `command` for the output of `query` once typing pauses for `delay` seconds.
-  private func request(_ query: String, from command: ModeCommand, delay: Double = 0.12) {
+  /// `keep` leaves the selection on the same row, for refreshes.
+  private func request(
+    _ query: String, from command: ModeCommand, delay: Double = 0.12, keep: Bool = false,
+    present: Bool = false
+  ) {
     pending?.cancel()
     pending = Task { [weak self] in
       if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
       guard !Task.isCancelled else { return }
       let output = await command.output(for: query)
       guard !Task.isCancelled, let self, self.mode === command else { return }
-      self.show(output)
+      self.show(output, keep: keep)
+      if present { self.panel.present() }
     }
   }
 
-  private func show(_ output: Output) {
+  private func show(_ output: Output, keep: Bool = false) {
+    let previous = keep ? panel.selectedIndex : 0
+    let previousID = modeRows.indices.contains(previous) ? modeRows[previous].id : ""
+    detail = nil
+    modeRows = []
     switch output {
     case .none:
       panel.setRows([])
       panel.collapsed = true
     case .text(let text):
+      panel.setRows([])
       panel.setLayout(.detail)
       panel.detailMeta.stringValue = ""
       panel.showDetail(text: text)
       panel.collapsed = false
-    case .rows(let rows):
-      panel.setLayout(.list)
-      panel.setRows(
-        icons ? rows : rows.map { PanelRow(title: $0.title, hint: $0.hint, dim: $0.dim) })
+    case .rows(let rows), .list(let rows, _):
+      if case .list(_, let preview) = output {
+        detail = preview
+        panel.setLayout(.listAndDetail)
+      } else {
+        panel.setLayout(.list)
+      }
+      modeRows = rows
+      let index = previousID.isEmpty ? nil : rows.firstIndex { $0.id == previousID }
+      var visible = rows
+      if !icons { for i in visible.indices { visible[i].icon = nil } }
+      panel.setRows(visible, select: index ?? previous)
       panel.collapsed = rows.isEmpty
     }
+  }
+
+  /// Shows the preview of the selected row, for `.list` output.
+  private func select(_ row: Int) {
+    guard let detail, modeRows.indices.contains(row) else { return }
+    switch detail(row) {
+    case .text(let text, let meta):
+      panel.showDetail(text: text)
+      panel.detailMeta.stringValue = meta
+    case .image(let image, let meta):
+      panel.showDetail(image: image)
+      panel.detailMeta.stringValue = meta
+    }
+  }
+
+  /// A mode's ⌘ shortcuts act on the selected row.
+  private func key(_ event: NSEvent, _ row: Int) -> Bool {
+    guard let mode,
+      let action = mode.actions(panel.query, row: row).first(where: {
+        $0.key?.matches(event) == true
+      })
+    else { return false }
+    perform(action.run())
+    return true
   }
 
   private func perform(_ action: Action) {
@@ -142,11 +209,19 @@ final class LauncherController {
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(text, forType: .string)
       dismiss()
+    case .copyObjects(let objects):
+      if !objects.isEmpty {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects(objects)
+      }
+      dismiss()
     case .open(let url):
       NSWorkspace.shared.open(url)
       dismiss()
     case .enter(let command, let query):
       enter(command, query: query)
+    case .refresh:
+      if let mode { request(panel.query, from: mode, delay: 0, keep: true) }
     }
   }
 
@@ -159,6 +234,9 @@ final class LauncherController {
     }
     pending?.cancel()
     mode = nil
+    direct = false
+    detail = nil
+    modeRows = []
     panel.setPrompt("", placeholder: "search apps")
     panel.setLayout(.list)
     panel.query = ""
@@ -273,7 +351,14 @@ final class LauncherController {
 
   /// The ⌘K menu: ↵ first, then what else the item offers.
   private func actions(_ row: Int) -> [PanelAction] {
-    guard mode == nil, let item = item(at: row) else { return [] }
+    if let mode {
+      return mode.actions(panel.query, row: row).map { action in
+        PanelAction(title: action.title, key: action.key?.label ?? "") { [weak self] in
+          self?.perform(action.run())
+        }
+      }
+    }
+    guard let item = item(at: row) else { return [] }
     let submit: () -> Void = { [weak self] in self?.submit(row) }
     switch item {
     case .app(let app):
@@ -296,7 +381,7 @@ final class LauncherController {
   }
 
   private func cancel() {
-    if mode != nil {
+    if mode != nil && !direct {
       enterSearch()
     } else {
       dismiss()

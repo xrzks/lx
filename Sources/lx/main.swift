@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private let hotkeys = HotkeyCenter()
   private let watcher = ClipboardWatcher()
   private var launcher: LauncherController!
-  private var clipboard: ClipboardController!
+  private var clipboard: ClipboardCommand!
   private var store: ClipboardStore!
   private var configURL = Config.defaultURL()
   private var configStamp: Date?
@@ -26,20 +26,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let db = try Database(path: support.appendingPathComponent("lx.db").path)
       store = try ClipboardStore(
         db: db, imageDir: support.appendingPathComponent("images"), limit: 200)
+      clipboard = ClipboardCommand(store: store)
       launcher = LauncherController(
-        frecency: try Frecency(db: db), history: try QueryHistory(db: db))
+        frecency: try Frecency(db: db), history: try QueryHistory(db: db),
+        commands: builtInCommands(clipboard: clipboard))
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")
       NSApp.terminate(nil)
       return
     }
-    clipboard = ClipboardController(store: store)
-
     watcher.onClip = { [weak self] clip in
       guard let self else { return }
       do {
         try self.store.add(clip)
-        self.clipboard.historyChanged()
+        self.launcher.refresh(self.clipboard)
       } catch {
         log.error("storing clip failed: \(String(describing: error), privacy: .public)")
       }
@@ -80,7 +80,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     hotkeys.unregisterAll()
     let bindings: [(String, String, () -> Void)] = [
       ("launcher_hotkey", config.launcherHotkey, { [weak self] in self?.launcher.toggle() }),
-      ("clipboard_hotkey", config.clipboardHotkey, { [weak self] in self?.clipboard.toggle() }),
+      (
+        "clipboard_hotkey", config.clipboardHotkey,
+        { [weak self] in
+          guard let self else { return }
+          self.launcher.open(self.clipboard)
+        }
+      ),
     ]
     for (name, text, action) in bindings {
       do {
