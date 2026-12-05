@@ -39,6 +39,8 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   var onTab: ((Int) -> Bool)?
   var onCancel: (() -> Void)?
   var onKey: ((NSEvent, Int) -> Bool)?
+  /// ↑ (-1) or ↓ (1) before it moves the selection; true means it was handled.
+  var onHistory: ((Int) -> Bool)?
   /// The ⌘K menu for a row; none means ⌘K does nothing.
   var onActions: ((Int) -> [PanelAction])?
 
@@ -353,8 +355,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
     switch selector {
-    case #selector(NSResponder.moveUp(_:)): move(-1)
-    case #selector(NSResponder.moveDown(_:)): move(1)
+    case #selector(NSResponder.moveUp(_:)):
+      if actionMenu != nil || onHistory?(-1) != true { move(-1) }
+    case #selector(NSResponder.moveDown(_:)):
+      if actionMenu != nil || onHistory?(1) != true { move(1) }
     case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)): move(-8)
     case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)): move(8)
     case #selector(NSResponder.insertNewline(_:)): submit(table.selectedRow)

@@ -252,3 +252,31 @@ import Testing
     #expect(Calculator.format(1e20) == "1e+20")
   }
 }
+
+@Suite struct QueryHistoryTests {
+  @Test func recordsNewestFirstAndDedupes() throws {
+    let history = try QueryHistory(db: Database(path: ":memory:"), limit: 2)
+    let start = Date(timeIntervalSince1970: 1000)
+    try history.record("safari", at: start)
+    try history.record("  ", at: start.addingTimeInterval(1))
+    try history.record("2+2", at: start.addingTimeInterval(2))
+    try history.record("safari ", at: start.addingTimeInterval(3))
+    #expect(try history.recent() == ["safari", "2+2"])
+    try history.record("define cat", at: start.addingTimeInterval(4))
+    #expect(try history.recent() == ["define cat", "safari"])
+  }
+
+  @Test func cursorWalksLikeAShell() {
+    var cursor = HistoryCursor(["b", "a"])
+    #expect(cursor.newer() == nil)
+    #expect(cursor.older() == "b")
+    #expect(cursor.older() == "a")
+    #expect(cursor.older() == nil)
+    #expect(cursor.newer() == "b")
+    #expect(cursor.newer() == "")
+    #expect(!cursor.isBrowsing)
+    _ = cursor.older()
+    cursor.reset()
+    #expect(cursor.older() == "b")
+  }
+}

@@ -30,6 +30,8 @@ final class LauncherController {
 
   let panel = Panel(size: NSSize(width: 680, height: 380))
   private let frecency: Frecency
+  private let queryHistory: QueryHistory
+  private var historyCursor = HistoryCursor()
   private let commands: [Command]
   private let inlines: [Inline]
   private var apps: [AppItem] = []
@@ -50,11 +52,16 @@ final class LauncherController {
     set { panel.showIcons = newValue }
   }
 
-  init(frecency: Frecency) {
+  init(frecency: Frecency, history: QueryHistory) {
     self.frecency = frecency
+    queryHistory = history
     commands = builtInCommands
     inlines = builtInInlines
-    panel.onQuery = { [weak self] in self?.queryChanged($0) }
+    panel.onQuery = { [weak self] in
+      self?.historyCursor.reset()
+      self?.queryChanged($0)
+    }
+    panel.onHistory = { [weak self] in self?.history($0) ?? false }
     panel.onSubmit = { [weak self] in self?.submit($0) }
     panel.onTab = { [weak self] in self?.tab($0) ?? false }
     panel.onCancel = { [weak self] in self?.cancel() }
@@ -146,6 +153,11 @@ final class LauncherController {
   // MARK: - Search
 
   private func enterSearch() {
+    // A query typed in a mode is remembered as `define word`, which offers the mode again.
+    if let mode, !panel.query.trimmingCharacters(in: .whitespaces).isEmpty {
+      try? queryHistory.record("\(mode.name) \(panel.query)")
+    }
+    historyCursor = HistoryCursor((try? queryHistory.recent()) ?? [])
     pending?.cancel()
     mode = nil
     panel.setPrompt("", placeholder: "search apps")
@@ -186,6 +198,17 @@ final class LauncherController {
     panel.collapsed = rows.isEmpty
   }
 
+  /// ↑ on an empty query starts walking past queries; ↑ and ↓ keep walking until an edit.
+  private func history(_ delta: Int) -> Bool {
+    guard mode == nil, historyCursor.isBrowsing || (delta < 0 && panel.query.isEmpty)
+    else { return false }
+    if let query = delta < 0 ? historyCursor.older() : historyCursor.newer() {
+      panel.query = query
+      queryChanged(query)
+    }
+    return true
+  }
+
   /// `define word` → the define command and "word".
   private func modeWithArgument(_ query: String) -> (ModeCommand, String)? {
     let lower = query.lowercased()
@@ -217,6 +240,7 @@ final class LauncherController {
       return
     }
     guard let item = item(at: row) else { return }
+    try? queryHistory.record(panel.query)
     switch item {
     case .app(let app):
       try? frecency.record(item.key)
@@ -234,6 +258,7 @@ final class LauncherController {
       case .command(let command as ModeCommand, let argument) = item
     else { return false }
     try? frecency.record(item.key)
+    try? queryHistory.record(panel.query)
     perform(command.run(argument))
     return true
   }

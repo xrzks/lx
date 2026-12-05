@@ -26,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let db = try Database(path: support.appendingPathComponent("lx.db").path)
       store = try ClipboardStore(
         db: db, imageDir: support.appendingPathComponent("images"), limit: 200)
-      launcher = LauncherController(frecency: try Frecency(db: db))
+      launcher = LauncherController(
+        frecency: try Frecency(db: db), history: try QueryHistory(db: db))
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")
       NSApp.terminate(nil)
