@@ -35,7 +35,9 @@ final class LauncherController {
   private let commands: [Command]
   private var scripts: [Script] = []
   private var scriptCommands: [Command] = []
-  private var allCommands: [Command] { commands + scriptCommands + quicklinks }
+  private var allCommands: [Command] {
+    commands + scriptCommands + quicklinks + (webCommand.map { [$0] } ?? [])
+  }
   private let inlines: [Inline]
   private var apps: [AppItem] = []
   private var scores: [String: Double] = [:]
@@ -56,9 +58,11 @@ final class LauncherController {
   var notice: String?
   /// From the config's `[quicklinks]`.
   var quicklinks: [Command] = []
-  /// The config's `search_url`; empty means no "search the web" row.
-  var searchURL = ""
-  private lazy var searchIcon = Icon.symbol("globe")
+  /// The config's `search_url`; empty means no "search the web" row or command.
+  var searchURL = "" {
+    didSet { webCommand = searchURL.isEmpty ? nil : WebSearchCommand(template: searchURL) }
+  }
+  private var webCommand: WebSearchCommand?
 
   var icons: Bool {
     get { panel.showIcons }
@@ -298,19 +302,23 @@ final class LauncherController {
     // Typing drops a pending `.wait` result and any text it showed.
     pending?.cancel()
     panel.setLayout(.list)
+    var webRow = true
     if query.trimmingCharacters(in: .whitespaces).isEmpty {
       items = []
     } else if let (command, argument) = commandWithArgument(query) {
-      items = [.command(command, argument: argument)]
+      // Apps and commands named like the whole query, like Find My for `find my`, go first.
+      let lower = query.lowercased()
+      let named = allItems.filter { $0.name.lowercased().hasPrefix(lower) }
+      items = rank(named, query) + [.command(command, argument: argument)]
+      if command === webCommand { webRow = false }
     } else {
-      let all = apps.map(Item.app) + allCommands.map { .command($0, argument: "") }
-      items = Ranker.rank(all, query: query, name: \.name) { [scores] in scores[$0.key] ?? 0 }
+      items = rank(allItems, query)
       if let result = inlines.lazy.compactMap({ $0.match(query) }).first {
         items.insert(.inline(result), at: 0)
       }
       items += fallbacks(query, listed: items)
     }
-    if let web = webSearch(query) { items.append(.inline(web)) }
+    if webRow, let web = webSearch(query) { items.append(.inline(web)) }
     var rows = items.map { item -> PanelRow in
       switch item {
       case .app(let app):
@@ -325,6 +333,14 @@ final class LauncherController {
     if let notice { rows.insert(PanelRow(title: "! \(notice)", dim: true), at: 0) }
     panel.setRows(rows, select: notice == nil ? 0 : 1)
     panel.collapsed = rows.isEmpty
+  }
+
+  private var allItems: [Item] {
+    apps.map(Item.app) + allCommands.map { .command($0, argument: "") }
+  }
+
+  private func rank(_ items: [Item], _ query: String) -> [Item] {
+    Ranker.rank(items, query: query, name: \.name) { [scores] in scores[$0.key] ?? 0 }
   }
 
   /// ↑ on an empty query starts walking past queries, on `=` past calculations only;
@@ -370,10 +386,10 @@ final class LauncherController {
   /// The last row, "search the web for …", unless `search_url` is empty.
   private func webSearch(_ query: String) -> InlineResult? {
     let text = query.trimmingCharacters(in: .whitespaces)
-    guard !text.isEmpty, !searchURL.isEmpty, let url = Quicklink.expand(searchURL, query: text)
-    else { return nil }
+    guard !text.isEmpty, let webCommand, let url = webCommand.url(for: text) else { return nil }
     return InlineResult(
-      row: PanelRow(title: "search the web for “\(text)”", hint: "search", icon: searchIcon),
+      row: PanelRow(
+        title: "\(webCommand.name) “\(text)”", hint: webCommand.hint, icon: webCommand.icon),
       action: .open(url))
   }
 

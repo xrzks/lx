@@ -57,6 +57,7 @@ Commands in the launcher:
 - `find [name]`: files and folders whose name contains every word, from
   Spotlight, up to 50 with those in your home folder first. ↵ opens one.
 - `clipboard history [query]`: the same as ⇧⌘V, but ⎋ goes back to search.
+- `search the web for [query]`: opens `search_url` with the query.
 - `quit lx`: quits lx.
 - `<keyword> [query]`: each entry of `[quicklinks]` opens its URL with the
   query, percent-encoded, in place of `{query}`.
