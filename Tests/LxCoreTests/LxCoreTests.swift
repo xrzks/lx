@@ -100,6 +100,26 @@ import Testing
     try frecency.record("/Applications/Safari.app", at: now)
     #expect(try frecency.scores(now: now) == ["/Applications/Safari.app": 8])
   }
+
+  @Test func agesCountsPastMaxAge() throws {
+    let frecency = try Frecency(db: Database(path: ":memory:"), maxAge: 10)
+    let now = Date()
+    for _ in 0..<10 { try frecency.record("old", at: now) }
+    try frecency.record("new", at: now)
+    // Total 11 > 10: scaled to 9, so old 10 → ~8.2 and new 1 → ~0.8, which is dropped.
+    let scores = try frecency.scores(now: now)
+    #expect(scores.keys.sorted() == ["old"])
+    #expect(abs(scores["old"]! - 4 * 10 * 9 / 11) < 1e-9)
+  }
+
+  @Test func prunesRejectedKeys() throws {
+    let frecency = try Frecency(db: Database(path: ":memory:"))
+    let now = Date()
+    try frecency.record("/Applications/Gone.app", at: now)
+    try frecency.record("/Applications/Safari.app", at: now)
+    try frecency.prune { $0 != "/Applications/Gone.app" }
+    #expect(try frecency.scores(now: now).keys.sorted() == ["/Applications/Safari.app"])
+  }
 }
 
 @Suite struct AppIndexTests {

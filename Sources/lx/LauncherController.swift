@@ -74,6 +74,15 @@ final class LauncherController {
     panel.onSelect = { [weak self] in self?.select($0) }
     panel.onKey = { [weak self] in self?.key($0, $1) ?? false }
     apps = AppIndex.scan()
+    forgetMissing()
+  }
+
+  /// Drops launch counts of apps that were uninstalled and commands that are gone.
+  private func forgetMissing() {
+    let ids = Set(commands.map { "cmd:\($0.id)" })
+    try? frecency.prune { key in
+      key.hasPrefix("cmd:") ? ids.contains(key) : FileManager.default.fileExists(atPath: key)
+    }
   }
 
   func toggle() {
@@ -89,6 +98,8 @@ final class LauncherController {
       DispatchQueue.main.async {
         guard let self, fresh != self.apps else { return }
         self.apps = fresh
+        self.forgetMissing()
+        self.scores = (try? self.frecency.scores()) ?? [:]
         if self.mode == nil { self.queryChanged(self.panel.query) }
       }
     }
