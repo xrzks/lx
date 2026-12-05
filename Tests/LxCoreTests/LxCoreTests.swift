@@ -190,7 +190,8 @@ import Testing
   @Test func titles() {
     func entry(_ kind: ClipEntry.Kind, _ text: String) -> ClipEntry {
       ClipEntry(
-        id: 1, kind: kind, text: text, imageFile: nil, width: 0, height: 0, app: nil,
+        id: 1, kind: kind, text: text, length: text.count, imageFile: nil, width: 0, height: 0,
+        app: nil,
         pinned: false, date: Date())
     }
     #expect(entry(.text, "\n  first   line \nsecond").title == "first line")
@@ -205,10 +206,23 @@ import Testing
     clip.app = "Ghostty"
     try store.add(clip)
     try store.add(text("hello world"))
-    let entries = try store.list()
-    #expect(ClipboardStore.filter(entries, query: "push ghost").map(\.text) == [clip.text])
-    #expect(ClipboardStore.filter(entries, query: "").count == 2)
-    #expect(ClipboardStore.filter(entries, query: "nothing").isEmpty)
+    #expect(try store.search("push ghost").map(\.text) == [clip.text])
+    #expect(try store.search("").count == 2)
+    #expect(try store.search("nothing").isEmpty)
+    try store.add(text("nothing here"))
+    #expect(try store.search("nothing").count == 1)
+  }
+
+  @Test func listsPreviewAndLoadsFullText() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let long = String(repeating: "x", count: ClipboardStore.previewLength) + "tail"
+    try store.add(text(long))
+    let entry = try #require(try store.list().first)
+    #expect(entry.text.count == ClipboardStore.previewLength)
+    #expect(entry.length == long.count)
+    #expect(try store.text(id: entry.id) == long)
+    #expect(try store.text(id: entry.id, maxLength: 3) == "xxx")
   }
 }
 

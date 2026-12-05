@@ -7,8 +7,12 @@ public struct ClipEntry: Equatable, Sendable {
 
   public let id: Int64
   public let kind: Kind
-  /// Plain text, or for `.files` the file paths joined by newlines. Empty for images.
+  /// The first `ClipboardStore.previewLength` characters of the plain text, or for `.files`
+  /// all file paths joined by newlines. Empty for images. `ClipboardStore.text(id:)` has
+  /// the full text.
   public let text: String
+  /// Characters in the full text.
+  public let length: Int
   public let imageFile: String?
   public let width: Int
   public let height: Int
@@ -51,9 +55,14 @@ public struct NewClip: Sendable {
 
 /// Clipboard history in SQLite, with images as PNG files next to the database.
 public final class ClipboardStore {
+  /// Characters of text loaded per entry for listing and searching.
+  public static let previewLength = 2000
+
   private let db: Database
   public let imageDir: URL
   public var limit: Int
+  /// The listed entries with their lowercased search text, until the next write.
+  private var cache: [(entry: ClipEntry, haystack: String)]?
 
   public init(db: Database, imageDir: URL, limit: Int) throws {
     self.db = db
@@ -104,26 +113,52 @@ public final class ClipboardStore {
         .optional(clip.html), .optional(imageName), .int(Int64(clip.width)),
         .int(Int64(clip.height)), .optional(clip.app), .double(date.timeIntervalSince1970),
       ])
+    cache = nil
     try trim()
   }
 
-  /// All entries, pinned first, then newest first.
+  /// All entries, pinned first, then newest first. Cached until the next write.
   public func list() throws -> [ClipEntry] {
-    var out: [ClipEntry] = []
+    try entries().map(\.entry)
+  }
+
+  /// Entries whose text preview, app or title contains every whitespace-separated word of
+  /// `query`.
+  public func search(_ query: String) throws -> [ClipEntry] {
+    let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+    return try entries().filter { item in words.allSatisfy { item.haystack.contains($0) } }
+      .map(\.entry)
+  }
+
+  private func entries() throws -> [(entry: ClipEntry, haystack: String)] {
+    if let cache { return cache }
+    var out: [(entry: ClipEntry, haystack: String)] = []
     try db.run(
       """
-      SELECT id, kind, text, image, width, height, app, pinned, ts FROM clips
+      SELECT id, kind, CASE kind WHEN 'files' THEN text ELSE substr(text, 1, ?) END,
+        length(text), image, width, height, app, pinned, ts FROM clips
       ORDER BY pinned DESC, ts DESC
-      """
+      """, [.int(Int64(Self.previewLength))]
     ) { row in
-      out.append(
-        ClipEntry(
-          id: row.int(0), kind: ClipEntry.Kind(rawValue: row.text(1) ?? "") ?? .text,
-          text: row.text(2) ?? "", imageFile: row.text(3), width: Int(row.int(4)),
-          height: Int(row.int(5)), app: row.text(6), pinned: row.int(7) != 0,
-          date: Date(timeIntervalSince1970: row.double(8))))
+      let entry = ClipEntry(
+        id: row.int(0), kind: ClipEntry.Kind(rawValue: row.text(1) ?? "") ?? .text,
+        text: row.text(2) ?? "", length: Int(row.int(3)), imageFile: row.text(4),
+        width: Int(row.int(5)), height: Int(row.int(6)), app: row.text(7),
+        pinned: row.int(8) != 0, date: Date(timeIntervalSince1970: row.double(9)))
+      out.append((entry, "\(entry.text) \(entry.app ?? "") \(entry.title)".lowercased()))
     }
+    cache = out
     return out
+  }
+
+  /// The full plain text of an entry, or its first `maxLength` characters.
+  public func text(id: Int64, maxLength: Int? = nil) throws -> String {
+    var text = ""
+    try db.run(
+      "SELECT substr(text, 1, ?) FROM clips WHERE id = ?",
+      [.int(Int64(maxLength ?? Int(Int32.max))), .int(id)]
+    ) { row in text = row.text(0) ?? "" }
+    return text
   }
 
   /// The rich payloads of an entry, for writing it back to the pasteboard.
@@ -141,6 +176,7 @@ public final class ClipboardStore {
 
   public func setPinned(id: Int64, _ pinned: Bool) throws {
     try db.run("UPDATE clips SET pinned = ? WHERE id = ?", [.int(pinned ? 1 : 0), .int(id)])
+    cache = nil
   }
 
   public func delete(id: Int64) throws {
@@ -162,6 +198,7 @@ public final class ClipboardStore {
       if let name = row.text(0) { images.append(name) }
     }
     try db.run("DELETE FROM clips \(whereClause)", values)
+    cache = nil
     for name in images {
       try? FileManager.default.removeItem(at: imageDir.appendingPathComponent(name))
     }
@@ -175,15 +212,5 @@ public final class ClipboardStore {
     case .image: key = Data("i:".utf8) + (clip.png ?? Data())
     }
     return SHA256.hash(data: key).prefix(16).map { String(format: "%02x", $0) }.joined()
-  }
-
-  /// Keeps entries whose text, app or kind contains every whitespace-separated word of `query`.
-  public static func filter(_ entries: [ClipEntry], query: String) -> [ClipEntry] {
-    let words = query.lowercased().split(whereSeparator: \.isWhitespace)
-    if words.isEmpty { return entries }
-    return entries.filter { entry in
-      let haystack = "\(entry.text) \(entry.app ?? "") \(entry.title)".lowercased()
-      return words.allSatisfy { haystack.contains($0) }
-    }
   }
 }

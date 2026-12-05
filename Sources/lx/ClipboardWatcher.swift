@@ -83,10 +83,10 @@ final class ClipboardWatcher {
   static func objects(_ entry: ClipEntry, store: ClipboardStore) -> [NSPasteboardWriting] {
     switch entry.kind {
     case .text:
-      return [entry.text as NSString]
+      return [((try? store.text(id: entry.id)) ?? entry.text) as NSString]
     case .rich:
       let item = NSPasteboardItem()
-      item.setString(entry.text, forType: .string)
+      item.setString((try? store.text(id: entry.id)) ?? entry.text, forType: .string)
       if let rich = try? store.richData(id: entry.id) {
         if let rtf = rich.rtf { item.setData(rtf, forType: .rtf) }
         if let html = rich.html { item.setData(html, forType: .html) }

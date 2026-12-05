@@ -19,9 +19,11 @@ final class ClipboardCommand: ModeCommand {
   }
 
   func output(for query: String) async -> Output {
-    let all = (try? store.list()) ?? []
-    shown = ClipboardStore.filter(all, query: query)
-    guard !shown.isEmpty else { return .text(all.isEmpty ? "nothing copied yet" : "no match") }
+    shown = (try? store.search(query)) ?? []
+    guard !shown.isEmpty else {
+      let empty = (try? store.list().isEmpty) ?? true
+      return .text(empty ? "nothing copied yet" : "no match")
+    }
     let now = Date()
     let rows = shown.map { entry in
       PanelRow(
@@ -60,14 +62,15 @@ final class ClipboardCommand: ModeCommand {
   private func detail(_ row: Int) -> Detail {
     guard let entry = entry(row) else { return .text("") }
     var meta = [entry.app, Self.dateFormat.string(from: entry.date)].compactMap { $0 }
-    if entry.kind == .text || entry.kind == .rich { meta.append("\(entry.text.count) chars") }
+    if entry.kind == .text || entry.kind == .rich { meta.append("\(entry.length) chars") }
     if entry.kind == .rich { meta.append("rich") }
     if entry.pinned { meta.append("pinned") }
     let line = meta.joined(separator: " · ")
     if entry.kind == .image {
       return .image(store.imageURL(entry).flatMap(NSImage.init(contentsOf:)), meta: line)
     }
-    return .text(String(entry.text.prefix(20000)), meta: line)
+    let text = entry.kind == .files ? entry.text : (try? store.text(id: entry.id, maxLength: 20000))
+    return .text(text ?? "", meta: line)
   }
 
   private static let dateFormat: DateFormatter = {

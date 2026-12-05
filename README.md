@@ -60,8 +60,8 @@ renders it.
 
 Clipboard history keeps text, rich text, images and copied files in
 `~/Library/Application Support/lx`. A copy that is already in history moves to
-the top. Entries marked concealed or transient (password managers) are never
-recorded.
+the top. Search looks at the first 2000 characters of each entry. Entries marked
+concealed or transient (password managers) are never recorded.
 
 ## Options
 
