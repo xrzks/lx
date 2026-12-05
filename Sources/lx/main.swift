@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.error("storing clip failed: \(String(describing: error), privacy: .public)")
       }
     }
+    watcher.imageDir = store.imageDir
     watcher.start()
 
     applyConfig()

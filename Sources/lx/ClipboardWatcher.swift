@@ -14,6 +14,9 @@ final class ClipboardWatcher {
   private var lastChange = -1
   private var timer: Timer?
   var onClip: ((NewClip) -> Void)?
+  /// Where history images are stored. A history image put back on the pasteboard carries
+  /// its stored file's URL, which is read as the image again, not as a copied file.
+  var imageDir: URL?
 
   func start() {
     let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
@@ -34,7 +37,7 @@ final class ClipboardWatcher {
 
     if let urls = pasteboard.readObjects(
       forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-      !urls.isEmpty
+      !urls.isEmpty, !urls.allSatisfy(isStoredImage)
     {
       var clip = NewClip(kind: .files)
       clip.text = urls.map(\.path).joined(separator: "\n")
@@ -69,6 +72,12 @@ final class ClipboardWatcher {
     return nil
   }
 
+  private func isStoredImage(_ url: URL) -> Bool {
+    guard let imageDir else { return false }
+    return url.deletingLastPathComponent().standardizedFileURL.path
+      == imageDir.standardizedFileURL.path
+  }
+
   /// What to write to the pasteboard to put an entry back. The next poll then moves it to
   /// the top.
   static func objects(_ entry: ClipEntry, store: ClipboardStore) -> [NSPasteboardWriting] {
@@ -84,12 +93,16 @@ final class ClipboardWatcher {
       }
       return [item]
     case .image:
+      // The stored file goes with the image data, so a terminal, which takes file URLs
+      // but not image data, pastes its path, while image targets ask for PNG or TIFF
+      // first. No plain string: a text editor would paste the path.
       guard let url = store.imageURL(entry), let png = try? Data(contentsOf: url) else { return [] }
       let item = NSPasteboardItem()
       item.setData(png, forType: .png)
       if let tiff = NSBitmapImageRep(data: png)?.tiffRepresentation {
         item.setData(tiff, forType: .tiff)
       }
+      item.setString(url.absoluteString, forType: .fileURL)
       return [item]
     case .files:
       return entry.files.map { URL(fileURLWithPath: $0) as NSURL }
