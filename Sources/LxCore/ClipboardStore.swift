@@ -1,0 +1,189 @@
+import CryptoKit
+import Foundation
+
+/// One clipboard history entry as listed; heavy payloads (RTF, HTML) load on demand.
+public struct ClipEntry: Equatable, Sendable {
+  public enum Kind: String, Sendable { case text, rich, image, files }
+
+  public let id: Int64
+  public let kind: Kind
+  /// Plain text, or for `.files` the file paths joined by newlines. Empty for images.
+  public let text: String
+  public let imageFile: String?
+  public let width: Int
+  public let height: Int
+  public let app: String?
+  public let pinned: Bool
+  public let date: Date
+
+  public var files: [String] { kind == .files ? text.components(separatedBy: "\n") : [] }
+
+  /// The single line shown in the list.
+  public var title: String {
+    switch kind {
+    case .text, .rich:
+      let line = text.split(whereSeparator: \.isNewline).first { !$0.allSatisfy(\.isWhitespace) }
+      return (line.map(String.init) ?? "").split(whereSeparator: \.isWhitespace).joined(
+        separator: " ")
+    case .image:
+      return "[img] \(width)×\(height) png"
+    case .files:
+      let names = files.map { ($0 as NSString).lastPathComponent }
+      if names.count == 1 { return "[file] \(names[0])" }
+      return "[files] \(names.count) · \(names.joined(separator: ", "))"
+    }
+  }
+}
+
+/// What the pasteboard held, ready to be stored.
+public struct NewClip: Sendable {
+  public var kind: ClipEntry.Kind
+  public var text = ""
+  public var rtf: Data?
+  public var html: Data?
+  public var png: Data?
+  public var width = 0
+  public var height = 0
+  public var app: String?
+
+  public init(kind: ClipEntry.Kind) { self.kind = kind }
+}
+
+/// Clipboard history in SQLite, with images as PNG files next to the database.
+public final class ClipboardStore {
+  private let db: Database
+  public let imageDir: URL
+  public var limit: Int
+
+  public init(db: Database, imageDir: URL, limit: Int) throws {
+    self.db = db
+    self.imageDir = imageDir
+    self.limit = limit
+    try FileManager.default.createDirectory(at: imageDir, withIntermediateDirectories: true)
+    try db.exec(
+      """
+      CREATE TABLE IF NOT EXISTS clips (
+        id INTEGER PRIMARY KEY,
+        hash TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL,
+        text TEXT NOT NULL,
+        rtf BLOB,
+        html BLOB,
+        image TEXT,
+        width INTEGER NOT NULL DEFAULT 0,
+        height INTEGER NOT NULL DEFAULT 0,
+        app TEXT,
+        pinned INTEGER NOT NULL DEFAULT 0,
+        ts REAL NOT NULL
+      )
+      """)
+  }
+
+  /// Stores a clip. A clip already in history moves to the top instead of duplicating.
+  public func add(_ clip: NewClip, at date: Date = Date()) throws {
+    if clip.kind == .image, clip.png == nil { return }
+    if clip.kind != .image, clip.text.allSatisfy(\.isWhitespace) { return }
+
+    let hash = Self.hash(clip)
+    var imageName: String?
+    if let png = clip.png {
+      let name = "\(hash).png"
+      let url = imageDir.appendingPathComponent(name)
+      if !FileManager.default.fileExists(atPath: url.path) { try png.write(to: url) }
+      imageName = name
+    }
+    try db.run(
+      """
+      INSERT INTO clips (hash, kind, text, rtf, html, image, width, height, app, ts)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(hash) DO UPDATE SET kind = excluded.kind, rtf = excluded.rtf,
+        html = excluded.html, app = excluded.app, ts = excluded.ts
+      """,
+      [
+        .text(hash), .text(clip.kind.rawValue), .text(clip.text), .optional(clip.rtf),
+        .optional(clip.html), .optional(imageName), .int(Int64(clip.width)),
+        .int(Int64(clip.height)), .optional(clip.app), .double(date.timeIntervalSince1970),
+      ])
+    try trim()
+  }
+
+  /// All entries, pinned first, then newest first.
+  public func list() throws -> [ClipEntry] {
+    var out: [ClipEntry] = []
+    try db.run(
+      """
+      SELECT id, kind, text, image, width, height, app, pinned, ts FROM clips
+      ORDER BY pinned DESC, ts DESC
+      """
+    ) { row in
+      out.append(
+        ClipEntry(
+          id: row.int(0), kind: ClipEntry.Kind(rawValue: row.text(1) ?? "") ?? .text,
+          text: row.text(2) ?? "", imageFile: row.text(3), width: Int(row.int(4)),
+          height: Int(row.int(5)), app: row.text(6), pinned: row.int(7) != 0,
+          date: Date(timeIntervalSince1970: row.double(8))))
+    }
+    return out
+  }
+
+  /// The rich payloads of an entry, for writing it back to the pasteboard.
+  public func richData(id: Int64) throws -> (rtf: Data?, html: Data?) {
+    var result: (Data?, Data?) = (nil, nil)
+    try db.run("SELECT rtf, html FROM clips WHERE id = ?", [.int(id)]) { row in
+      result = (row.blob(0), row.blob(1))
+    }
+    return result
+  }
+
+  public func imageURL(_ entry: ClipEntry) -> URL? {
+    entry.imageFile.map { imageDir.appendingPathComponent($0) }
+  }
+
+  public func setPinned(id: Int64, _ pinned: Bool) throws {
+    try db.run("UPDATE clips SET pinned = ? WHERE id = ?", [.int(pinned ? 1 : 0), .int(id)])
+  }
+
+  public func delete(id: Int64) throws {
+    try deleteRows("WHERE id = ?", [.int(id)])
+  }
+
+  /// Drops the oldest unpinned entries beyond `limit`.
+  public func trim() throws {
+    try deleteRows(
+      """
+      WHERE pinned = 0 AND id NOT IN (
+        SELECT id FROM clips WHERE pinned = 0 ORDER BY ts DESC LIMIT ?)
+      """, [.int(Int64(limit))])
+  }
+
+  private func deleteRows(_ whereClause: String, _ values: [Database.Value]) throws {
+    var images: [String] = []
+    try db.run("SELECT image FROM clips \(whereClause)", values) { row in
+      if let name = row.text(0) { images.append(name) }
+    }
+    try db.run("DELETE FROM clips \(whereClause)", values)
+    for name in images {
+      try? FileManager.default.removeItem(at: imageDir.appendingPathComponent(name))
+    }
+  }
+
+  static func hash(_ clip: NewClip) -> String {
+    let key: Data
+    switch clip.kind {
+    case .text, .rich: key = Data("t:\(clip.text)".utf8)
+    case .files: key = Data("f:\(clip.text)".utf8)
+    case .image: key = Data("i:".utf8) + (clip.png ?? Data())
+    }
+    return SHA256.hash(data: key).prefix(16).map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// Keeps entries whose text, app or kind contains every whitespace-separated word of `query`.
+  public static func filter(_ entries: [ClipEntry], query: String) -> [ClipEntry] {
+    let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+    if words.isEmpty { return entries }
+    return entries.filter { entry in
+      let haystack = "\(entry.text) \(entry.app ?? "") \(entry.title)".lowercased()
+      return words.allSatisfy { haystack.contains($0) }
+    }
+  }
+}

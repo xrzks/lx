@@ -1,0 +1,134 @@
+import AppKit
+import LxCore
+import ServiceManagement
+import os
+
+let log = Logger(subsystem: "com.github.xrzks.lx", category: "lx")
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+  private let hotkeys = HotkeyCenter()
+  private let watcher = ClipboardWatcher()
+  private var launcher: LauncherController!
+  private var clipboard: ClipboardController!
+  private var store: ClipboardStore!
+  private var configURL = Config.defaultURL()
+  private var configStamp: Date?
+  private var configTimer: Timer?
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    NSApp.mainMenu = Self.editMenu()
+    do {
+      let support = try FileManager.default.url(
+        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+      ).appendingPathComponent("lx")
+      try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+      let db = try Database(path: support.appendingPathComponent("lx.db").path)
+      store = try ClipboardStore(
+        db: db, imageDir: support.appendingPathComponent("images"), limit: 200)
+      launcher = LauncherController(frecency: try Frecency(db: db))
+    } catch {
+      log.error("startup failed: \(String(describing: error), privacy: .public)")
+      NSApp.terminate(nil)
+      return
+    }
+    clipboard = ClipboardController(store: store)
+
+    watcher.onClip = { [weak self] clip in
+      guard let self else { return }
+      do {
+        try self.store.add(clip)
+        self.clipboard.historyChanged()
+      } catch {
+        log.error("storing clip failed: \(String(describing: error), privacy: .public)")
+      }
+    }
+    watcher.start()
+
+    applyConfig()
+    let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.checkConfig() }
+    RunLoop.main.add(timer, forMode: .common)
+    configTimer = timer
+  }
+
+  /// Reloads the config when its modification date changes.
+  private func checkConfig() {
+    let stamp =
+      (try? FileManager.default.attributesOfItem(atPath: configURL.path))?[.modificationDate]
+      as? Date
+    if stamp != configStamp { applyConfig() }
+  }
+
+  private func applyConfig() {
+    configStamp =
+      (try? FileManager.default.attributesOfItem(atPath: configURL.path))?[.modificationDate]
+      as? Date
+    var problems: [String] = []
+    let config: Config
+    do {
+      config = try Config.load(from: configURL)
+    } catch {
+      problems.append(String(describing: error))
+      config = Config()
+    }
+
+    launcher.icons = config.icons
+    store.limit = config.historySize
+    try? store.trim()
+
+    hotkeys.unregisterAll()
+    let bindings: [(String, String, () -> Void)] = [
+      ("launcher_hotkey", config.launcherHotkey, { [weak self] in self?.launcher.toggle() }),
+      ("clipboard_hotkey", config.clipboardHotkey, { [weak self] in self?.clipboard.toggle() }),
+    ]
+    for (name, text, action) in bindings {
+      do {
+        if !hotkeys.register(try Hotkey.parse(text), action: action) {
+          problems.append("\(name) \(text) is taken by another app")
+        }
+      } catch {
+        problems.append("\(name): \(error)")
+      }
+    }
+    launcher.notice = problems.isEmpty ? nil : problems.joined(separator: "; ")
+    for problem in problems { log.error("\(problem, privacy: .public)") }
+
+    setLaunchAtLogin(config.launchAtLogin)
+  }
+
+  private func setLaunchAtLogin(_ enabled: Bool) {
+    guard Bundle.main.bundleIdentifier != nil else { return }
+    let service = SMAppService.mainApp
+    do {
+      if enabled && service.status != .enabled {
+        try service.register()
+      } else if !enabled && service.status == .enabled {
+        try service.unregister()
+      }
+    } catch {
+      log.error("launch at login: \(String(describing: error), privacy: .public)")
+    }
+  }
+
+  /// Without a main menu, ⌘C/⌘V/⌘A do nothing in text fields.
+  private static func editMenu() -> NSMenu {
+    let edit = NSMenu(title: "Edit")
+    edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+    edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    edit.addItem(
+      withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    let item = NSMenuItem()
+    item.submenu = edit
+    let main = NSMenu()
+    main.addItem(item)
+    return main
+  }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

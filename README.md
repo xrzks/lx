@@ -1,0 +1,66 @@
+# lx
+
+`lx` is a minimal, local-only launcher for macOS: open apps, look up words in
+the system dictionary, and search clipboard history. It runs in the background
+with no Dock or menu bar icon and shows a text-only panel set in Iosevka Term.
+
+## Install
+
+```sh
+just install
+```
+
+This builds a release binary, wraps it in `~/Applications/lx.app` (ad-hoc
+signed) and starts it. Requires Xcode 16 or newer and macOS 14 or newer. To use
+⌘Space, turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard
+Shortcuts → Spotlight.
+
+## Usage
+
+| Key | Panel     | Action                                                   |
+| --- | --------- | -------------------------------------------------------- |
+| ⌘␣  | launcher  | search apps and commands                                 |
+| ↵   | launcher  | open the app or run the command                          |
+| ⇥   | launcher  | on `define`, switch into define mode                     |
+| ⎋   | launcher  | leave define mode, then close                            |
+| ⇧⌘V | clipboard | search history; the selection previews on the right      |
+| ↵   | clipboard | copy the entry back to the clipboard and close           |
+| ⌘P  | clipboard | pin or unpin (pinned entries never age out)              |
+| ⌘⌫  | clipboard | delete the entry                                         |
+| ↑ ↓ | both      | move the selection (scroll the definition when defining) |
+
+Commands in the launcher:
+
+- `define [word]`: shows the definition from the first matching dictionary
+  enabled in Dictionary.app, updating as you type.
+- `quit lx`: quits lx.
+
+Clipboard history keeps text, rich text, images and copied files in
+`~/Library/Application Support/lx`. A copy that is already in history moves to
+the top. Entries marked concealed or transient (password managers) are never
+recorded.
+
+## Options
+
+Settings live in `~/.config/lx/config.toml` (or `$XDG_CONFIG_HOME/lx`) and
+reload within two seconds of saving. Problems show as the first launcher row.
+
+| Key                | Default         | Description                                  |
+| ------------------ | --------------- | -------------------------------------------- |
+| `launcher_hotkey`  | `"cmd+space"`   | hotkey for the launcher                      |
+| `clipboard_hotkey` | `"shift+cmd+v"` | hotkey for clipboard history                 |
+| `history_size`     | `200`           | unpinned clipboard entries to keep           |
+| `launch_at_login`  | `true`          | start lx when you log in                     |
+| `icons`            | `true`          | show app icons in the launcher               |
+
+Hotkeys combine `cmd`, `shift`, `opt` and `ctrl` with a letter, digit, `space`,
+`return`, `tab`, `f1`–`f12` or punctuation.
+
+## Examples
+
+```toml
+launcher_hotkey = "opt+space"
+clipboard_hotkey = "opt+v"
+history_size = 500
+icons = false
+```

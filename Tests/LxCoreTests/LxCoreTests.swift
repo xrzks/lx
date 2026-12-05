@@ -1,0 +1,223 @@
+import Foundation
+import Testing
+
+@testable import LxCore
+
+@Suite struct ConfigTests {
+  @Test func defaultsWhenEmpty() throws {
+    #expect(try Config.parse("") == Config())
+  }
+
+  @Test func parsesAllKeys() throws {
+    let config = try Config.parse(
+      """
+      # lx
+      launcher_hotkey = "opt+space"  # trailing comment
+      clipboard_hotkey = "ctrl+#"
+      history_size = 50
+      launch_at_login = false
+      icons = false
+      """)
+    #expect(config.launcherHotkey == "opt+space")
+    #expect(config.clipboardHotkey == "ctrl+#")
+    #expect(config.historySize == 50)
+    #expect(config.launchAtLogin == false)
+    #expect(config.icons == false)
+  }
+
+  @Test func rejectsBadInput() {
+    #expect(throws: ConfigError.syntax(line: 1, "unknown key nope")) {
+      try Config.parse("nope = 1")
+    }
+    #expect(throws: ConfigError.self) { try Config.parse("history_size = 0") }
+    #expect(throws: ConfigError.self) { try Config.parse("launcher_hotkey = cmd+space") }
+    #expect(throws: ConfigError.self) { try Config.parse("just words") }
+  }
+
+  @Test func missingFileGivesDefaults() throws {
+    let url = URL(fileURLWithPath: "/nonexistent/lx/config.toml")
+    #expect(try Config.load(from: url) == Config())
+  }
+
+  @Test func honoursXDG() {
+    let url = Config.defaultURL(environment: ["XDG_CONFIG_HOME": "/tmp/xdg"])
+    #expect(url.path == "/tmp/xdg/lx/config.toml")
+  }
+}
+
+@Suite struct HotkeyTests {
+  @Test func parsesModifiersAndKeys() throws {
+    #expect(try Hotkey.parse("cmd+space") == Hotkey(keyCode: 0x31, modifiers: Hotkey.command))
+    #expect(
+      try Hotkey.parse("Shift+Cmd+V")
+        == Hotkey(keyCode: 0x09, modifiers: Hotkey.command | Hotkey.shift))
+    #expect(try Hotkey.parse("ctrl+opt+f12").keyCode == 0x6F)
+  }
+
+  @Test func rejectsInvalid() {
+    #expect(throws: HotkeyError.self) { try Hotkey.parse("space") }
+    #expect(throws: HotkeyError.self) { try Hotkey.parse("hyper+v") }
+    #expect(throws: HotkeyError.self) { try Hotkey.parse("cmd+nope") }
+  }
+}
+
+@Suite struct FuzzyTests {
+  @Test func matchesSubsequences() {
+    #expect(Fuzzy.score("sfr", "Safari") != nil)
+    #expect(Fuzzy.score("xyz", "Safari") == nil)
+    #expect(Fuzzy.score("", "Safari") == 0)
+  }
+
+  @Test func prefersPrefixAndWordStarts() throws {
+    let prefix = try #require(Fuzzy.score("ter", "Terminal"))
+    let middle = try #require(Fuzzy.score("ter", "Theater"))
+    #expect(prefix > middle)
+    let acronym = try #require(Fuzzy.score("vsc", "Visual Studio Code"))
+    let scattered = try #require(Fuzzy.score("vsc", "Vivaldi Snapshot Cache"))
+    #expect(acronym >= scattered)
+  }
+
+  @Test func rankerUsesFrecencyAsTiebreak() {
+    let names = ["Notes", "Notion"]
+    let ranked = Ranker.rank(names, query: "no", name: { $0 }) { $0 == "Notion" ? 20 : 0 }
+    #expect(ranked == ["Notion", "Notes"])
+    let byName = Ranker.rank(names, query: "", name: { $0 }) { _ in 0 }
+    #expect(byName == ["Notes", "Notion"])
+  }
+}
+
+@Suite struct FrecencyTests {
+  @Test func weightsRecentLaunches() {
+    #expect(Frecency.score(count: 2, age: 60) == 8)
+    #expect(Frecency.score(count: 2, age: 7200) == 4)
+    #expect(Frecency.score(count: 2, age: 10 * 86400) == 0.5)
+  }
+
+  @Test func recordsLaunches() throws {
+    let frecency = try Frecency(db: Database(path: ":memory:"))
+    let now = Date()
+    try frecency.record("/Applications/Safari.app", at: now)
+    try frecency.record("/Applications/Safari.app", at: now)
+    #expect(try frecency.scores(now: now) == ["/Applications/Safari.app": 8])
+  }
+}
+
+@Suite struct AppIndexTests {
+  @Test func findsBundlesNotInsideThem() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    for dir in ["A.app/Contents/Helper.app", "Utilities/B.app", "x/y/z/Deep.app"] {
+      try FileManager.default.createDirectory(
+        at: root.appendingPathComponent(dir), withIntermediateDirectories: true)
+    }
+    let names = AppIndex.scan([root.path]).map(\.name).sorted()
+    #expect(names == ["A", "B"])
+  }
+}
+
+@Suite struct ClipboardStoreTests {
+  func makeStore(limit: Int = 3) throws -> (ClipboardStore, URL) {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let store = try ClipboardStore(
+      db: Database(path: ":memory:"), imageDir: dir.appendingPathComponent("images"), limit: limit)
+    return (store, dir)
+  }
+
+  func text(_ s: String) -> NewClip {
+    var clip = NewClip(kind: .text)
+    clip.text = s
+    return clip
+  }
+
+  @Test func dedupesToTop() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let t = Date()
+    try store.add(text("a"), at: t)
+    try store.add(text("b"), at: t + 1)
+    try store.add(text("a"), at: t + 2)
+    #expect(try store.list().map(\.text) == ["a", "b"])
+  }
+
+  @Test func skipsBlank() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try store.add(text("  \n "))
+    #expect(try store.list().isEmpty)
+  }
+
+  @Test func trimsUnpinnedAndKeepsPinned() throws {
+    let (store, dir) = try makeStore(limit: 2)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let t = Date()
+    try store.add(text("old"), at: t)
+    let old = try #require(try store.list().first)
+    try store.setPinned(id: old.id, true)
+    for (i, s) in ["b", "c", "d"].enumerated() {
+      try store.add(text(s), at: t + Double(i + 1))
+    }
+    #expect(try store.list().map(\.text) == ["old", "d", "c"])
+  }
+
+  @Test func storesImagesAsFilesAndDeletesThem() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var clip = NewClip(kind: .image)
+    clip.png = Data([0x89, 0x50, 0x4E, 0x47])
+    clip.width = 1280
+    clip.height = 720
+    try store.add(clip)
+    let entry = try #require(try store.list().first)
+    #expect(entry.title == "[img] 1280×720 png")
+    let url = try #require(store.imageURL(entry))
+    #expect(FileManager.default.fileExists(atPath: url.path))
+    try store.delete(id: entry.id)
+    #expect(!FileManager.default.fileExists(atPath: url.path))
+  }
+
+  @Test func keepsRichPayload() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var clip = NewClip(kind: .rich)
+    clip.text = "hello"
+    clip.html = Data("<b>hello</b>".utf8)
+    try store.add(clip)
+    let entry = try #require(try store.list().first)
+    #expect(entry.kind == .rich)
+    #expect(try store.richData(id: entry.id).html == Data("<b>hello</b>".utf8))
+  }
+
+  @Test func titles() {
+    func entry(_ kind: ClipEntry.Kind, _ text: String) -> ClipEntry {
+      ClipEntry(
+        id: 1, kind: kind, text: text, imageFile: nil, width: 0, height: 0, app: nil,
+        pinned: false, date: Date())
+    }
+    #expect(entry(.text, "\n  first   line \nsecond").title == "first line")
+    #expect(entry(.files, "/a/b.pdf").title == "[file] b.pdf")
+    #expect(entry(.files, "/a/b.pdf\n/c/d.txt").title == "[files] 2 · b.pdf, d.txt")
+  }
+
+  @Test func filtersByAllWords() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var clip = text("git push origin main")
+    clip.app = "Ghostty"
+    try store.add(clip)
+    try store.add(text("hello world"))
+    let entries = try store.list()
+    #expect(ClipboardStore.filter(entries, query: "push ghost").map(\.text) == [clip.text])
+    #expect(ClipboardStore.filter(entries, query: "").count == 2)
+    #expect(ClipboardStore.filter(entries, query: "nothing").isEmpty)
+  }
+}
+
+@Suite struct DefinitionTests {
+  @Test func splitsSensesAndSections() {
+    let raw = "run verb 1 move fast. sprint. 2 flee. ANTONYMS stay. ORIGIN 1754: Old English."
+    #expect(
+      Definition.format(raw)
+        == "run verb\n\n1. move fast. sprint.\n\n2. flee.\n\nANTONYMS stay.\n\nORIGIN 1754: Old English."
+    )
+  }
+}
