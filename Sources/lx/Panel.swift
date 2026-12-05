@@ -60,16 +60,20 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   let detailMeta = NSTextField(labelWithString: "")
   private let detailPane = NSView()
 
+  /// The ⌘K overlay: the selected row's actions above the bottom-right corner, with their
+  /// own filter line, while the list and preview stay visible behind.
+  private let menuBox = NSView()
+  private let menuEffect = NSVisualEffectView()
+  private let menuTable = NSTableView()
+  private let menuScroll = NSScrollView()
+  private let menuSeparator = NSBox()
+  private let menuField = NSTextField()
+  private var menuActions: [PanelAction] = []
+  private var menuShown: [PanelAction] = []
+  private var menuOpen: Bool { !menuBox.isHidden }
+
   private var rows: [PanelRow] = []
   private var layoutMode = Layout.list
-  /// While the ⌘K menu is open: its actions and what to restore when it closes.
-  private var actionMenu: Menu?
-  private struct Menu {
-    let actions: [PanelAction]
-    var shown: [PanelAction]
-    let rows: [PanelRow], selection: Int, query: String, prompt: String, placeholder: String
-    let layout: Layout, collapsed: Bool
-  }
   private let size: NSSize
   private static let queryHeight: CGFloat = 52
 
@@ -109,17 +113,12 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   // MARK: - Public API
 
-  /// While the ⌘K menu is open, `query` and `selectedIndex` still report what it replaced,
-  /// so controllers never see it.
   var query: String {
-    get { actionMenu?.query ?? field.stringValue }
-    set {
-      closeMenu()
-      field.stringValue = newValue
-    }
+    get { field.stringValue }
+    set { field.stringValue = newValue }
   }
 
-  var selectedIndex: Int { actionMenu?.selection ?? table.selectedRow }
+  var selectedIndex: Int { table.selectedRow }
 
   func setPrompt(_ text: String, placeholder: String) {
     prompt.stringValue = text
@@ -136,10 +135,6 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// Replaces the rows and selects `select` (clamped). Closes the ⌘K menu.
   func setRows(_ rows: [PanelRow], select: Int = 0) {
     closeMenu()
-    show(rows, select: select)
-  }
-
-  private func show(_ rows: [PanelRow], select: Int) {
     self.rows = rows
     table.reloadData()
     let index = rows.isEmpty ? -1 : min(max(select, 0), rows.count - 1)
@@ -149,7 +144,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     } else {
       table.deselectAll(nil)
     }
-    if actionMenu == nil { onSelect?(index) }
+    onSelect?(index)
   }
 
   func showDetail(text: String) {
@@ -210,24 +205,8 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
     separator.boxType = .separator
 
-    let column = NSTableColumn(identifier: .init("row"))
-    table.addTableColumn(column)
-    table.headerView = nil
-    table.backgroundColor = .clear
-    table.style = .plain
-    table.intercellSpacing = .zero
-    table.rowHeight = 26
-    table.focusRingType = .none
-    table.refusesFirstResponder = true
-    table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-    table.dataSource = self
-    table.delegate = self
-    table.target = self
+    style(table, in: listScroll)
     table.doubleAction = #selector(doubleClicked)
-    listScroll.documentView = table
-    listScroll.drawsBackground = false
-    listScroll.hasVerticalScroller = true
-    listScroll.scrollerStyle = .overlay
 
     detailText.isEditable = false
     detailText.isSelectable = true
@@ -252,10 +231,80 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     detailMeta.lineBreakMode = .byTruncatingTail
 
     for view in [detailScroll, detailImage, detailMeta] { detailPane.addSubview(view) }
-    for view in [prompt, field, separator, listScroll, detailPane] {
+    buildMenu()
+    for view in [prompt, field, separator, listScroll, detailPane, menuBox] {
       background.addSubview(view)
     }
     layoutPanel()
+  }
+
+  private func style(_ table: NSTableView, in scroll: NSScrollView) {
+    table.addTableColumn(NSTableColumn(identifier: .init("row")))
+    table.headerView = nil
+    table.backgroundColor = .clear
+    table.style = .plain
+    table.intercellSpacing = .zero
+    table.rowHeight = 26
+    table.focusRingType = .none
+    table.refusesFirstResponder = true
+    table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+    table.dataSource = self
+    table.delegate = self
+    table.target = self
+    scroll.documentView = table
+    scroll.drawsBackground = false
+    scroll.hasVerticalScroller = true
+    scroll.scrollerStyle = .overlay
+  }
+
+  private func buildMenu() {
+    menuBox.isHidden = true
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.3)
+    shadow.shadowBlurRadius = 14
+    shadow.shadowOffset = NSSize(width: 0, height: -4)
+    menuBox.shadow = shadow
+    menuBox.wantsLayer = true
+
+    menuEffect.material = .popover
+    menuEffect.blendingMode = .withinWindow
+    menuEffect.state = .active
+    menuEffect.wantsLayer = true
+    menuEffect.layer?.cornerRadius = 10
+    menuEffect.layer?.masksToBounds = true
+    menuEffect.layer?.borderWidth = 1
+    menuEffect.layer?.borderColor = NSColor.separatorColor.cgColor
+
+    style(menuTable, in: menuScroll)
+    menuTable.doubleAction = #selector(menuDoubleClicked)
+    menuSeparator.boxType = .separator
+    menuField.font = Self.font
+    menuField.isBordered = false
+    menuField.drawsBackground = false
+    menuField.focusRingType = .none
+    menuField.placeholderString = "search actions"
+    menuField.delegate = self
+    menuField.cell?.wraps = false
+    menuField.cell?.isScrollable = true
+
+    for view in [menuScroll, menuSeparator, menuField] { menuEffect.addSubview(view) }
+    menuBox.addSubview(menuEffect)
+  }
+
+  /// Sized for all of the item's actions, so filtering does not make it jump.
+  private func layoutMenu() {
+    let width: CGFloat = 280
+    let fieldHeight: CGFloat = 36
+    let listHeight = CGFloat(min(menuActions.count, 8)) * menuTable.rowHeight + 8
+    menuBox.frame = NSRect(
+      x: size.width - width - 14, y: 14, width: width, height: listHeight + fieldHeight)
+    menuEffect.frame = menuBox.bounds
+    let lineHeight = menuField.cell?.cellSize.height ?? 20
+    menuField.frame = NSRect(
+      x: 14, y: ((fieldHeight - lineHeight) / 2).rounded(), width: width - 28, height: lineHeight)
+    menuSeparator.frame = NSRect(x: 0, y: fieldHeight, width: width, height: 1)
+    menuScroll.frame = NSRect(x: 4, y: fieldHeight + 4, width: width - 8, height: listHeight - 8)
+    menuTable.tableColumns.first?.width = menuScroll.contentSize.width
   }
 
   /// Plain frame layout; the panel only resizes when it collapses to the query line.
@@ -330,10 +379,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
     if mods == .command, event.keyCode == 0x28 {  // k
-      if actionMenu == nil { openMenu() } else { closeMenu() }
+      if menuOpen { closeMenu() } else { openMenu() }
       return true
     }
-    // Shortcuts still act on the item the menu was opened for.
+    // Shortcuts still act on the selected item while the menu is open.
     if onKey?(event, selectedIndex) == true {
       closeMenu()
       return true
@@ -342,30 +391,27 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   }
 
   func controlTextDidChange(_ obj: Notification) {
+    if obj.object as? NSTextField === menuField {
+      filterMenu()
+      return
+    }
     if field.stringValue.contains(where: \.isNewline) {
       field.stringValue = field.stringValue.split(whereSeparator: \.isNewline).joined(
         separator: " ")
     }
-    if actionMenu != nil {
-      filterMenu()
-    } else {
-      onQuery?(field.stringValue)
-    }
+    onQuery?(field.stringValue)
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+    if control === menuField { return menuCommand(selector) }
     switch selector {
-    case #selector(NSResponder.moveUp(_:)):
-      if actionMenu != nil || onHistory?(-1) != true { move(-1) }
-    case #selector(NSResponder.moveDown(_:)):
-      if actionMenu != nil || onHistory?(1) != true { move(1) }
+    case #selector(NSResponder.moveUp(_:)): if onHistory?(-1) != true { move(-1) }
+    case #selector(NSResponder.moveDown(_:)): if onHistory?(1) != true { move(1) }
     case #selector(NSResponder.scrollPageUp(_:)), #selector(NSResponder.pageUp(_:)): move(-8)
     case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)): move(8)
-    case #selector(NSResponder.insertNewline(_:)): submit(table.selectedRow)
-    case #selector(NSResponder.insertTab(_:)):
-      return actionMenu != nil || onTab?(selectedIndex) == true
-    case #selector(NSResponder.cancelOperation(_:)):
-      if actionMenu != nil { closeMenu() } else { onCancel?() }
+    case #selector(NSResponder.insertNewline(_:)): onSubmit?(selectedIndex)
+    case #selector(NSResponder.insertTab(_:)): return onTab?(selectedIndex) ?? false
+    case #selector(NSResponder.cancelOperation(_:)): onCancel?()
     default: return false
     }
     return true
@@ -380,59 +426,78 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       detailScroll.reflectScrolledClipView(clip)
       return
     }
-    guard !rows.isEmpty else { return }
-    let next = min(max(table.selectedRow + delta, 0), rows.count - 1)
+    step(table, delta)
+  }
+
+  private func step(_ table: NSTableView, _ delta: Int) {
+    let count = table.numberOfRows
+    guard count > 0 else { return }
+    let next = min(max(table.selectedRow + delta, 0), count - 1)
     table.selectRowIndexes([next], byExtendingSelection: false)
     table.scrollRowToVisible(next)
   }
 
   @objc private func doubleClicked() {
-    if table.clickedRow >= 0 { submit(table.clickedRow) }
-  }
-
-  private func submit(_ index: Int) {
-    guard let menu = actionMenu else {
-      onSubmit?(index)
-      return
-    }
-    guard menu.shown.indices.contains(index) else { return }
-    closeMenu()
-    menu.shown[index].run()
+    if table.clickedRow >= 0 { onSubmit?(table.clickedRow) }
   }
 
   // MARK: - Action menu
 
-  /// Swaps the list for the selected row's actions, filtered by the query.
   private func openMenu() {
+    guard !collapsed else { return }
     let actions = onActions?(selectedIndex) ?? []
     guard !actions.isEmpty else { return }
-    actionMenu = Menu(
-      actions: actions, shown: actions, rows: rows, selection: selectedIndex, query: query,
-      prompt: prompt.stringValue, placeholder: field.placeholderString ?? "",
-      layout: layoutMode, collapsed: collapsed)
-    setPrompt("actions ›", placeholder: "filter")
-    field.stringValue = ""
-    setLayout(.list)
-    collapsed = false
+    menuActions = actions
+    menuField.stringValue = ""
+    layoutMenu()
     filterMenu()
+    menuBox.isHidden = false
+    makeFirstResponder(menuField)
+  }
+
+  /// Hides the menu and puts the cursor back at the end of the query.
+  private func closeMenu() {
+    guard menuOpen else { return }
+    menuBox.isHidden = true
+    menuActions = []
+    menuShown = []
+    makeFirstResponder(field)
+    field.currentEditor()?.selectedRange = NSRange(
+      location: (field.stringValue as NSString).length, length: 0)
   }
 
   private func filterMenu() {
-    guard var menu = actionMenu else { return }
-    menu.shown = menu.actions.filter { Fuzzy.score(field.stringValue, $0.title) != nil }
-    self.actionMenu = menu
-    show(menu.shown.map { PanelRow(title: $0.title, hint: $0.key) }, select: 0)
+    menuShown = menuActions.filter { Fuzzy.score(menuField.stringValue, $0.title) != nil }
+    menuTable.reloadData()
+    if menuShown.isEmpty {
+      menuTable.deselectAll(nil)
+    } else {
+      menuTable.selectRowIndexes([0], byExtendingSelection: false)
+      menuTable.scrollRowToVisible(0)
+    }
   }
 
-  /// Puts back the list, query and selection the menu replaced.
-  private func closeMenu() {
-    guard let menu = actionMenu else { return }
-    self.actionMenu = nil
-    setPrompt(menu.prompt, placeholder: menu.placeholder)
-    field.stringValue = menu.query
-    setLayout(menu.layout)
-    collapsed = menu.collapsed
-    show(menu.rows, select: menu.selection)
+  private func runMenu(_ index: Int) {
+    guard menuShown.indices.contains(index) else { return }
+    let action = menuShown[index]
+    closeMenu()
+    action.run()
+  }
+
+  private func menuCommand(_ selector: Selector) -> Bool {
+    switch selector {
+    case #selector(NSResponder.moveUp(_:)): step(menuTable, -1)
+    case #selector(NSResponder.moveDown(_:)): step(menuTable, 1)
+    case #selector(NSResponder.insertNewline(_:)): runMenu(menuTable.selectedRow)
+    case #selector(NSResponder.cancelOperation(_:)): closeMenu()
+    case #selector(NSResponder.insertTab(_:)): break
+    default: return false
+    }
+    return true
+  }
+
+  @objc private func menuDoubleClicked() {
+    if menuTable.clickedRow >= 0 { runMenu(menuTable.clickedRow) }
   }
 
   func windowDidResignKey(_ notification: Notification) {
@@ -441,7 +506,9 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   // MARK: - Table
 
-  func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+  func numberOfRows(in tableView: NSTableView) -> Int {
+    tableView === menuTable ? menuShown.count : rows.count
+  }
 
   func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
     RowBackground()
@@ -451,12 +518,20 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   {
     let cell =
       tableView.makeView(withIdentifier: RowCell.id, owner: nil) as? RowCell ?? RowCell()
-    cell.show(rows[row], iconColumn: showIcons)
+    if tableView === menuTable {
+      let action = menuShown[row]
+      cell.show(PanelRow(title: action.title, hint: action.key), iconColumn: false)
+    } else {
+      cell.show(rows[row], iconColumn: showIcons)
+    }
     return cell
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
-    if actionMenu == nil { onSelect?(table.selectedRow) }
+    guard notification.object as? NSTableView === table else { return }
+    // A click on another row leaves the menu's item behind.
+    closeMenu()
+    onSelect?(selectedIndex)
   }
 }
 
