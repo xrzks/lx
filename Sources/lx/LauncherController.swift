@@ -98,7 +98,10 @@ final class LauncherController {
     var rows = items.map { item -> PanelRow in
       switch item {
       case .app(let app): PanelRow(title: item.name, hint: "app", icon: icon(app.path))
-      case .define, .quit: PanelRow(title: item.name, hint: "command")
+      case .define:
+        PanelRow(
+          title: item.name, hint: "command", icon: icon("/System/Applications/Dictionary.app"))
+      case .quit: PanelRow(title: item.name, hint: "command")
       }
     }
     if let notice { rows.insert(PanelRow(title: "! \(notice)", dim: true), at: 0) }
