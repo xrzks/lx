@@ -51,6 +51,21 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   private var rows: [PanelRow] = []
   private var layoutMode = Layout.list
   private let size: NSSize
+  private static let queryHeight: CGFloat = 52
+
+  /// Shrinks the panel to the query line, keeping its top edge in place.
+  var collapsed = false {
+    didSet {
+      guard collapsed != oldValue else { return }
+      let height = currentHeight
+      setFrame(
+        NSRect(x: frame.minX, y: frame.maxY - height, width: size.width, height: height),
+        display: isVisible)
+      layoutPanel()
+    }
+  }
+
+  private var currentHeight: CGFloat { collapsed ? Self.queryHeight : size.height }
 
   init(size: NSSize) {
     self.size = size
@@ -126,8 +141,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     if let visible = screen?.visibleFrame {
       let origin = NSPoint(
         x: visible.midX - size.width / 2,
-        y: visible.maxY - visible.height * 0.2 - size.height)
-      setFrame(NSRect(origin: origin, size: size), display: false)
+        y: visible.maxY - visible.height / 3 - currentHeight)
+      setFrame(
+        NSRect(origin: origin, size: NSSize(width: size.width, height: currentHeight)),
+        display: false)
     }
     makeKeyAndOrderFront(nil)
     makeFirstResponder(field)
@@ -210,12 +227,12 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     layoutPanel()
   }
 
-  /// Plain frame layout; the panel never resizes.
+  /// Plain frame layout; the panel only resizes when it collapses to the query line.
   private func layoutPanel() {
     let w = size.width
-    let h = size.height
+    let h = currentHeight
     let pad: CGFloat = 16
-    let queryHeight: CGFloat = 52
+    let queryHeight = Self.queryHeight
     let lineY = h - queryHeight
 
     // Both fields get the same frame height and are centred, so prompt and query share a baseline.
@@ -229,6 +246,12 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     }
     field.frame = NSRect(x: x, y: textY, width: w - x - pad, height: lineHeight)
     separator.frame = NSRect(x: 0, y: lineY, width: w, height: 1)
+    separator.isHidden = collapsed
+    if collapsed {
+      listScroll.isHidden = true
+      detailPane.isHidden = true
+      return
+    }
 
     let body = NSRect(x: 6, y: 6, width: w - 12, height: lineY - 10)
     switch layoutMode {

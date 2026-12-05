@@ -78,6 +78,7 @@ final class LauncherController {
   func enter(_ command: ModeCommand, query: String) {
     mode = command
     panel.setPrompt(command.prompt, placeholder: command.placeholder)
+    panel.collapsed = false
     panel.setLayout(command.layout)
     panel.detailMeta.stringValue = ""
     panel.showDetail(text: "")
@@ -101,7 +102,9 @@ final class LauncherController {
       mode.queryChanged(query, panel: panel)
       return
     }
-    if let (command, argument) = modeWithArgument(query) {
+    if query.trimmingCharacters(in: .whitespaces).isEmpty {
+      items = []
+    } else if let (command, argument) = modeWithArgument(query) {
       items = [.command(command, argument: argument)]
     } else {
       let all = apps.map(Item.app) + commands.map { .command($0, argument: "") }
@@ -115,6 +118,7 @@ final class LauncherController {
       }
     }
     if let notice { rows.insert(PanelRow(title: "! \(notice)", dim: true), at: 0) }
+    panel.collapsed = rows.isEmpty
     panel.setRows(rows, select: notice == nil ? 0 : 1)
   }
 
