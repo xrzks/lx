@@ -30,15 +30,30 @@ public final class QueryHistory {
     }
     return out
   }
+
+  /// The entries that are calculations, each with a leading `=`, deduped, order kept.
+  public static func calculations(_ entries: [String]) -> [String] {
+    var seen = Set<String>()
+    return entries.compactMap { entry in
+      guard Calculator.evaluate(entry) != nil else { return nil }
+      let forced = entry.hasPrefix("=") ? entry : "=" + entry
+      return seen.insert(forced).inserted ? forced : nil
+    }
+  }
 }
 
 /// Walks a history with ↑ and ↓, as a shell does.
 public struct HistoryCursor {
   /// Newest first.
   public let entries: [String]
+  /// What ↓ past the newest entry returns to.
+  public let home: String
   private var index: Int?
 
-  public init(_ entries: [String] = []) { self.entries = entries }
+  public init(_ entries: [String] = [], home: String = "") {
+    self.entries = entries
+    self.home = home
+  }
 
   /// True between the first ↑ and the next edit.
   public var isBrowsing: Bool { index != nil }
@@ -51,12 +66,12 @@ public struct HistoryCursor {
     return entries[next]
   }
 
-  /// ↓: the next newer entry, "" past the newest, nil when not browsing.
+  /// ↓: the next newer entry, `home` past the newest, nil when not browsing.
   public mutating func newer() -> String? {
     guard let index else { return nil }
     if index == 0 {
       self.index = nil
-      return ""
+      return home
     }
     self.index = index - 1
     return entries[index - 1]

@@ -279,4 +279,16 @@ import Testing
     cursor.reset()
     #expect(cursor.older() == "b")
   }
+
+  @Test func calculationsAreForcedAndDeduped() {
+    let entries = ["safari", "2+2", "=pi", "=2+2", "1Password", "sqrt(9)"]
+    #expect(QueryHistory.calculations(entries) == ["=2+2", "=pi", "=sqrt(9)"])
+  }
+
+  @Test func cursorReturnsHome() {
+    var cursor = HistoryCursor(["=1+1"], home: "=")
+    #expect(cursor.older() == "=1+1")
+    #expect(cursor.newer() == "=")
+    #expect(!cursor.isBrowsing)
+  }
 }

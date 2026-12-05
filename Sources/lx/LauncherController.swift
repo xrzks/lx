@@ -157,7 +157,6 @@ final class LauncherController {
     if let mode, !panel.query.trimmingCharacters(in: .whitespaces).isEmpty {
       try? queryHistory.record("\(mode.name) \(panel.query)")
     }
-    historyCursor = HistoryCursor((try? queryHistory.recent()) ?? [])
     pending?.cancel()
     mode = nil
     panel.setPrompt("", placeholder: "search apps")
@@ -198,10 +197,19 @@ final class LauncherController {
     panel.collapsed = rows.isEmpty
   }
 
-  /// ↑ on an empty query starts walking past queries; ↑ and ↓ keep walking until an edit.
+  /// ↑ on an empty query starts walking past queries, on `=` past calculations only;
+  /// ↑ and ↓ keep walking until an edit.
   private func history(_ delta: Int) -> Bool {
-    guard mode == nil, historyCursor.isBrowsing || (delta < 0 && panel.query.isEmpty)
-    else { return false }
+    guard mode == nil else { return false }
+    if !historyCursor.isBrowsing {
+      guard delta < 0 else { return false }
+      let recent = (try? queryHistory.recent()) ?? []
+      switch panel.query.trimmingCharacters(in: .whitespaces) {
+      case "": historyCursor = HistoryCursor(recent)
+      case "=": historyCursor = HistoryCursor(QueryHistory.calculations(recent), home: "=")
+      default: return false
+      }
+    }
     if let query = delta < 0 ? historyCursor.older() : historyCursor.newer() {
       panel.query = query
       queryChanged(query)

@@ -30,6 +30,7 @@ Shortcuts → Spotlight.
 | ⌘K  | both      | actions for the selection; type to filter, ⎋ goes back   |
 | ↑ ↓ | both      | move the selection (scroll the definition when defining) |
 | ↑   | launcher  | on an empty query, recall past queries; ↓ goes back      |
+| ↑   | launcher  | on `=`, recall past calculations only                    |
 
 Typing arithmetic in the launcher shows the result as the first row; ↵ copies
 it. It handles `+ - * / % ^`, parentheses, `pi`, `e` and `sqrt abs round floor
