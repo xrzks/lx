@@ -6,6 +6,8 @@
   <string>com.github.xrzks.lx</string>
   <key>CFBundleName</key>
   <string>lx</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleExecutable</key>
   <string>lx</string>
   <key>CFBundlePackageType</key>

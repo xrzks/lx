@@ -17,6 +17,9 @@ signed) and starts it. Requires Xcode 16 or newer and macOS 14 or newer. To use
 ⌘Space, turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard
 Shortcuts → Spotlight.
 
+The app icon is drawn in `assets/icon.svg`; `just icon` renders it into
+`assets/AppIcon.icns` (needs `resvg`).
+
 ## Usage
 
 | Key  | Panel     | Action                                                      |
