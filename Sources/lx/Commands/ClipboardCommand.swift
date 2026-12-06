@@ -6,8 +6,9 @@ import LxCore
 final class ClipboardCommand: ModeCommand {
   let id = "clipboard"
   let name = "clipboard history"
+  let heading: String? = "clipboard"
   let prompt = ""
-  let placeholder = "search clipboard"
+  let placeholder = ""
   private(set) lazy var icon: NSImage? = Icon.symbol("doc.on.clipboard")
 
   private let store: ClipboardStore

@@ -26,13 +26,13 @@ Shortcuts → Spotlight.
 | ⇥    | launcher  | on a mode command (`define`, `find`), enter it              |
 | ⎋    | launcher  | go back a step (an editor, a mode), then close              |
 | ⇧⌘V  | clipboard | open clipboard history; the selection previews on the right |
-| ⎋    | clipboard | close                                                       |
+| ⎋    | clipboard | stop searching, then close                                  |
 | ↵    | clipboard | copy the entry back to the clipboard and close              |
 | ⌘P   | clipboard | pin or unpin (pinned entries never age out)                 |
 | ⌘⌫   | clipboard | delete the entry                                            |
+| /    | clipboard | search; ⎋ or ⌫ on an empty search stops (settings too)      |
 | ⌘R   | find      | show the file in Finder                                     |
 | ⌘L   | find      | copy the file's path                                        |
-| /    | settings  | filter the list; ⎋ or ⌫ on an empty filter stops filtering  |
 | ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
 | ↑ ↓  | both      | move the selection (scroll the definition when defining)    |

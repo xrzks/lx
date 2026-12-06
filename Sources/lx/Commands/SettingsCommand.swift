@@ -238,7 +238,7 @@ final class SettingsCommand: ModeCommand {
       return nil
     case .hotkey(let path):
       return SettingEditor(
-        prompt: "\(setting.title) ›", placeholder: "press the keys", records: true,
+        prompt: "settings › \(setting.title) ›", placeholder: "press the keys", records: true,
         about: setting.about
       ) { [weak self] text in
         guard let self else { return [] }
@@ -250,7 +250,8 @@ final class SettingsCommand: ModeCommand {
       }
     case .number:
       return SettingEditor(
-        prompt: "\(setting.title) ›", placeholder: "number of entries", about: setting.about
+        prompt: "settings › \(setting.title) ›", placeholder: "number of entries",
+        about: setting.about
       ) { [weak self] text in
         guard let self else { return [] }
         let value = text.trimmingCharacters(in: .whitespaces)
@@ -261,7 +262,8 @@ final class SettingsCommand: ModeCommand {
       }
     case .url:
       return SettingEditor(
-        prompt: "\(setting.title) ›", placeholder: "https://example.com/search?q={query}",
+        prompt: "settings › \(setting.title) ›",
+        placeholder: "https://example.com/search?q={query}",
         about: setting.about
       ) { [weak self] text in
         guard let self else { return [] }
@@ -282,7 +284,7 @@ final class SettingsCommand: ModeCommand {
   /// Step one of a quicklink: its keyword. `old` is the link being edited.
   private func keywordEditor(_ old: Quicklink?) -> SettingEditor {
     SettingEditor(
-      prompt: "quicklink ›", placeholder: "keyword, like gh",
+      prompt: "settings › quicklinks › keyword ›", placeholder: "like gh",
       about: "The word you type before the query, like “gh” in “gh swift”. Next comes the URL."
     ) { [weak self] text in
       guard let self else { return [] }
@@ -307,7 +309,8 @@ final class SettingsCommand: ModeCommand {
   /// Step two of a quicklink: its URL.
   private func urlEditor(keyword: String, old: Quicklink?) -> SettingEditor {
     SettingEditor(
-      prompt: "\(keyword) ›", placeholder: "https://example.com/search?q={query}",
+      prompt: "settings › quicklinks › \(keyword) ›",
+      placeholder: "https://example.com/search?q={query}",
       about: "The URL “\(keyword)” opens. {query} is replaced by what you type after it."
     ) { [weak self] text in
       guard let self else { return [] }
@@ -325,7 +328,7 @@ final class SettingsCommand: ModeCommand {
   /// Step one of a hotkey: its keys. `old` is the binding being edited.
   private func keysEditor(_ old: HotkeyBinding?) -> SettingEditor {
     SettingEditor(
-      prompt: "hotkey ›", placeholder: "press the keys", records: true,
+      prompt: "settings › hotkeys › keys ›", placeholder: "press the keys", records: true,
       about: "Press the shortcut, with at least one of ⌘ ⌥ ⌃, or type it like ctrl+opt+t. "
         + "Next comes what it runs."
     ) { [weak self] text in
@@ -342,7 +345,7 @@ final class SettingsCommand: ModeCommand {
   /// Step two of a hotkey: the app or command it runs, picked from the matches.
   private func targetEditor(keys: String, old: HotkeyBinding?) -> SettingEditor {
     SettingEditor(
-      prompt: "\(Self.symbols(keys)) runs ›", placeholder: "app or command",
+      prompt: "settings › hotkeys › \(Self.symbols(keys)) ›", placeholder: "app or command",
       about: "What the hotkey runs, as typed in the launcher: an app or command by name, "
         + "or a command and its argument, like “gh swift”."
     ) { [weak self] text in
