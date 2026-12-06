@@ -249,6 +249,7 @@ final class LauncherController {
   private func enter(_ command: ModeCommand, query: String, present: Bool = false) {
     mode = command
     panel.setPrompt(command.prompt, placeholder: command.placeholder)
+    panel.heading = command.heading
     panel.query = query
     if !present { show(.none) }
     request(query, from: command, delay: 0, present: present)
@@ -262,6 +263,7 @@ final class LauncherController {
     }
     mode = parent.mode
     panel.setPrompt(parent.mode.prompt, placeholder: parent.mode.placeholder)
+    panel.heading = parent.mode.heading
     panel.query = parent.query
     request(parent.query, from: parent.mode, delay: 0, restore: (parent.row, parent.id))
   }
@@ -441,6 +443,7 @@ final class LauncherController {
     detail = nil
     modeRows = []
     panel.setPrompt("", placeholder: "search apps")
+    panel.heading = nil
     panel.setLayout(.list)
     panel.query = ""
     queryChanged("")

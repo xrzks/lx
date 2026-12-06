@@ -79,12 +79,12 @@ Comments in the first ten lines (`#`, `//` or `--`) can set:
 
 To add a command, conform to `Command` (or `ModeCommand` for one with its own
 prompt, like `define`) in `Sources/lx/Commands` and list it in
-`builtInCommands`. A mode can show text, a list, or a list with a preview, and
-offer per-row actions in ⌘K whose ⌘ shortcuts also work from the list, as
-clipboard history does. For a result that appears while searching, like the
-calculator, conform to `Inline` and list it in `builtInInlines`. Extensions
-never touch the panel: they return an `Action` or `Output` and the launcher
-renders it.
+`builtInCommands`. A mode can show text, a list, or a list with a preview, under
+a prompt or, for a list you browse like settings, a heading, and offer per-row
+actions in ⌘K whose ⌘ shortcuts also work from the list, as clipboard history
+does. For a result that appears while searching, like the calculator, conform to
+`Inline` and list it in `builtInInlines`. Extensions never touch the panel: they
+return an `Action` or `Output` and the launcher renders it.
 
 Clipboard history keeps text, rich text, images and copied files in
 `~/Library/Application Support/lx`. A copy that is already in history moves to

@@ -107,6 +107,9 @@ protocol ModeCommand: Command {
   /// Keys pressed with ⌘, ⌥ or ⌃ become the query as hotkey text, like `opt+space`, and lx's
   /// own hotkeys pause so they can be recorded too.
   var recordsHotkeys: Bool { get }
+  /// Shown instead of the prompt and query line, for a list you browse rather than a prompt
+  /// you answer, like "settings". Typing still filters; the text shows dim beside it.
+  var heading: String? { get }
   /// Called after typing pauses; superseded calls are cancelled.
   func output(for query: String) async -> Output
   /// ↵ inside the mode; `row` is the selected row.
@@ -123,6 +126,7 @@ extension Command {
 extension ModeCommand {
   var takesArgument: Bool { true }
   var recordsHotkeys: Bool { false }
+  var heading: String? { nil }
   func run(_ argument: String) -> Action { .enter(self, query: argument) }
   func submit(_ query: String, row: Int) -> Action { .stay }
   func actions(_ query: String, row: Int) -> [CommandAction] { [] }

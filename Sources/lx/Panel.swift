@@ -66,6 +66,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   private let prompt = NSTextField(labelWithString: "")
   private let field = NSTextField()
+  /// Instead of the query line, for a list you browse: a title, and what you type to filter
+  /// it, dim at the right end. The field stays first responder, invisible.
+  private let headingLabel = NSTextField(labelWithString: "")
+  private let filterLabel = NSTextField(labelWithString: "")
   private let separator = NSBox()
   private let table = HoverTable()
   private let spinner = NSProgressIndicator()
@@ -183,7 +187,34 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   var query: String {
     get { field.stringValue }
-    set { field.stringValue = newValue }
+    set {
+      field.stringValue = newValue
+      filterLabel.stringValue = newValue
+    }
+  }
+
+  /// Shows `heading`, like "settings › hotkeys", in place of the query line; nil brings the
+  /// query line back. Earlier parts of the path are dim.
+  var heading: String? {
+    didSet {
+      let parts = heading?.components(separatedBy: " › ") ?? []
+      let text = NSMutableAttributedString()
+      for (i, part) in parts.enumerated() {
+        let last = i == parts.count - 1
+        text.append(
+          NSAttributedString(
+            string: last ? part : part + " › ",
+            attributes: [
+              .font: Self.queryFont,
+              .foregroundColor: last ? NSColor.labelColor : NSColor.secondaryLabelColor,
+            ]))
+      }
+      headingLabel.attributedStringValue = text
+      headingLabel.isHidden = heading == nil
+      filterLabel.isHidden = heading == nil
+      field.alphaValue = heading == nil ? 1 : 0
+      layoutPanel()
+    }
   }
 
   var selectedIndex: Int { table.selectedRow }
@@ -269,6 +300,14 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     prompt.textColor = .secondaryLabelColor
     prompt.isHidden = true
 
+    headingLabel.isHidden = true
+    headingLabel.lineBreakMode = .byTruncatingHead
+    filterLabel.isHidden = true
+    filterLabel.font = Self.queryFont
+    filterLabel.textColor = .secondaryLabelColor
+    filterLabel.alignment = .right
+    filterLabel.lineBreakMode = .byTruncatingHead
+
     field.font = Self.queryFont
     field.isBordered = false
     field.drawsBackground = false
@@ -326,7 +365,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
     for view in [detailScroll, detailImage, detailMeta] { detailPane.addSubview(view) }
     buildMenu()
-    for view in [prompt, field, spinner, separator, listScroll, emptyLabel, detailPane, menuBox] {
+    for view in [
+      prompt, field, headingLabel, filterLabel, spinner, separator, listScroll, emptyLabel,
+      detailPane, menuBox,
+    ] {
       background.addSubview(view)
     }
     layoutPanel()
@@ -426,6 +468,14 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     spinner.frame = NSRect(
       x: w - pad - spin, y: (lineY + (queryHeight - spin) / 2).rounded(), width: spin, height: spin)
     field.frame = NSRect(x: x, y: textY, width: w - x - pad - spin - 8, height: lineHeight)
+    if heading != nil {
+      let room = w - 2 * pad - spin - 8
+      headingLabel.sizeToFit()
+      let title = min(headingLabel.frame.width + 4, room * 0.7)
+      headingLabel.frame = NSRect(x: pad, y: textY, width: title, height: lineHeight)
+      filterLabel.frame = NSRect(
+        x: pad + title + 12, y: textY, width: room - title - 12, height: lineHeight)
+    }
     separator.frame = NSRect(x: 0, y: lineY, width: w, height: 1)
     separator.isHidden = collapsed
     emptyLabel.isHidden = collapsed || layoutMode != .list || !rows.isEmpty
@@ -534,6 +584,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       field.stringValue = field.stringValue.split(whereSeparator: \.isNewline).joined(
         separator: " ")
     }
+    filterLabel.stringValue = field.stringValue
     onQuery?(field.stringValue)
   }
 

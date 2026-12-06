@@ -10,8 +10,9 @@ final class SettingsCommand: ModeCommand {
 
   let id: String
   let name: String
-  let prompt: String
-  let placeholder: String
+  let heading: String?
+  let prompt = ""
+  let placeholder = ""
   private(set) lazy var icon: NSImage? = Icon.symbol("gearshape")
 
   /// After a save, to apply it at once instead of on the next file check.
@@ -28,11 +29,11 @@ final class SettingsCommand: ModeCommand {
     self.url = url
     self.page = page
     switch page {
-    case .main: (id, name, prompt) = ("settings", "lx settings", "settings ›")
-    case .quicklinks: (id, name, prompt) = ("settings-quicklinks", "quicklinks", "quicklinks ›")
-    case .hotkeys: (id, name, prompt) = ("settings-hotkeys", "hotkeys", "hotkeys ›")
+    case .main: (id, name, heading) = ("settings", "lx settings", "settings")
+    case .quicklinks:
+      (id, name, heading) = ("settings-quicklinks", "quicklinks", "settings › quicklinks")
+    case .hotkeys: (id, name, heading) = ("settings-hotkeys", "hotkeys", "settings › hotkeys")
     }
-    placeholder = page == .main ? "filter settings" : "filter \(name)"
   }
 
   /// The page for `page`, saving and checking through the same launcher.
