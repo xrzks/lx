@@ -38,8 +38,8 @@ Shortcuts → Spotlight.
 | ↵    | emoji     | paste the emoji or symbol into the frontmost app and close  |
 | ⌘↵   | emoji     | copy the emoji or symbol and close                          |
 | ⌘L   | emoji     | copy the symbol's code point, like `U+2318`                 |
-| ↵    | kill      | quit the app                                                |
-| ⌘↵   | kill      | force quit the app                                          |
+| ↵    | kill      | quit the app, or SIGTERM the process on a port              |
+| ⌘↵   | kill      | force quit the app, or SIGKILL the process on a port        |
 | ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
 | ↑ ↓  | both      | move the selection (scroll the definition when defining)    |
@@ -82,6 +82,8 @@ Commands in the launcher:
   overwrites a file; lx writes none on its own.
 - `kill [name]`: running apps, as in the Force Quit window. ↵ quits the
   selection, ⌘↵ force quits it, and the list stays open for the next one.
+  `kill :3000` (or `kill 3000`) lists your processes listening on that TCP
+  port instead; ↵ sends SIGTERM, ⌘↵ SIGKILL.
 - `quit lx`: quits lx.
 - `<keyword> [query]`: each entry of `[quicklinks]` opens its URL with the
   query, percent-encoded, in place of `{query}`.

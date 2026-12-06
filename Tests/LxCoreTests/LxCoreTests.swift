@@ -780,3 +780,26 @@ import Testing
     #expect(try emoji.recent() == ["😀"])
   }
 }
+
+@Suite struct PortsTests {
+  @Test func readsPortQueries() {
+    #expect(Ports.port(in: ":3000") == 3000)
+    #expect(Ports.port(in: " 8080 ") == 8080)
+    #expect(Ports.port(in: ":") == nil)
+    #expect(Ports.port(in: "0") == nil)
+    #expect(Ports.port(in: "70000") == nil)
+    #expect(Ports.port(in: "slack") == nil)
+    #expect(Ports.port(in: "+80") == nil)
+  }
+
+  @Test func parsesLsofFields() {
+    let output =
+      "p689\ncnode\nf13\nn*:3000\nf19\nn*:3000\nf20\nn[::1]:3000\np702\ncpython3\nf4\nn127.0.0.1:3000\n"
+    #expect(
+      Ports.parse(output) == [
+        Listener(pid: 689, command: "node", addresses: ["*:3000", "[::1]:3000"]),
+        Listener(pid: 702, command: "python3", addresses: ["127.0.0.1:3000"]),
+      ])
+    #expect(Ports.parse("").isEmpty)
+  }
+}
