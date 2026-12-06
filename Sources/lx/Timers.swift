@@ -159,9 +159,10 @@ final class TimerMenu: NSObject, NSMenuDelegate {
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
+    let several = timers.running.count > 1
     for timer in timers.running {
       let entry = NSMenuItem(
-        title: "cancel \(timer.title) · \(timer.left()) left", action: #selector(cancel(_:)),
+        title: several ? "cancel \(timer.title)" : "cancel", action: #selector(cancel(_:)),
         keyEquivalent: "")
       entry.target = self
       entry.representedObject = timer.id
