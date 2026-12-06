@@ -38,6 +38,8 @@ Shortcuts → Spotlight.
 | ↵    | emoji     | paste the emoji or symbol into the frontmost app and close  |
 | ⌘↵   | emoji     | copy the emoji or symbol and close                          |
 | ⌘L   | emoji     | copy the symbol's code point, like `U+2318`                 |
+| ↵    | kill      | quit the app                                                |
+| ⌘↵   | kill      | force quit the app                                          |
 | ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
 | ↑ ↓  | both      | move the selection (scroll the definition when defining)    |
@@ -77,6 +79,8 @@ Commands in the launcher:
 - `init config`: writes a starter `config.toml` that binds ⇧⌘V to clipboard
   history and lists every other option commented out, then opens it. It never
   overwrites a file; lx writes none on its own.
+- `kill [name]`: running apps, as in the Force Quit window. ↵ quits the
+  selection, ⌘↵ force quits it, and the list stays open for the next one.
 - `quit lx`: quits lx.
 - `<keyword> [query]`: each entry of `[quicklinks]` opens its URL with the
   query, percent-encoded, in place of `{query}`.

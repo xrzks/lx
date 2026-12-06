@@ -161,7 +161,10 @@ struct InlineResult {
   clipboard: ClipboardCommand, emoji: EmojiCommand, settings: SettingsCommand,
   initConfig: InitConfigCommand
 ) -> [Command] {
-  [DefineCommand(), FindCommand(), clipboard, emoji, settings, initConfig, QuitCommand()]
+  [
+    DefineCommand(), FindCommand(), clipboard, emoji, settings, initConfig, KillCommand(),
+    QuitCommand(),
+  ]
 }
 
 /// Every inline the launcher asks, in order; the first match wins.
