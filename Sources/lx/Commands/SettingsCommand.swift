@@ -2,13 +2,16 @@ import AppKit
 import LxCore
 
 /// `lx settings`: every setting with its value and what it does. ↵ toggles a switch or
-/// opens an editor that checks the new value as you type; ⌘⌫ resets a setting or removes
-/// a quicklink or hotkey. Saving rewrites only that line of `config.toml`.
+/// opens an editor that checks the new value as you type; ⌘⌫ resets a setting. Quicklinks
+/// and hotkeys each have their own page, where ⌘⌫ removes one. Saving rewrites only that
+/// line of `config.toml`.
 final class SettingsCommand: ModeCommand {
-  let id = "settings"
-  let name = "lx settings"
-  let prompt = "settings ›"
-  let placeholder = "filter settings"
+  enum Page { case main, quicklinks, hotkeys }
+
+  let id: String
+  let name: String
+  let prompt: String
+  let placeholder: String
   private(set) lazy var icon: NSImage? = Icon.symbol("gearshape")
 
   /// After a save, to apply it at once instead of on the next file check.
@@ -18,10 +21,26 @@ final class SettingsCommand: ModeCommand {
 
   private typealias Choice = SettingEditor.Choice
   private let url: URL
+  private let page: Page
   private var shown: [Entry] = []
 
-  init(url: URL) {
+  init(url: URL, page: Page = .main) {
     self.url = url
+    self.page = page
+    switch page {
+    case .main: (id, name, prompt) = ("settings", "lx settings", "settings ›")
+    case .quicklinks: (id, name, prompt) = ("settings-quicklinks", "quicklinks", "quicklinks ›")
+    case .hotkeys: (id, name, prompt) = ("settings-hotkeys", "hotkeys", "hotkeys ›")
+    }
+    placeholder = page == .main ? "filter settings" : "filter \(name)"
+  }
+
+  /// The page for `page`, saving and checking through the same launcher.
+  private func subpage(_ page: Page) -> SettingsCommand {
+    let sub = SettingsCommand(url: url, page: page)
+    sub.onSave = onSave
+    sub.launcher = launcher
+    return sub
   }
 
   // MARK: - List
@@ -29,6 +48,7 @@ final class SettingsCommand: ModeCommand {
   private enum Entry {
     case problem(String)
     case setting(Setting, Config)
+    case page(Page, count: Int)
     case quicklink(Quicklink)
     case addQuicklink
     case hotkey(HotkeyBinding)
@@ -46,22 +66,32 @@ final class SettingsCommand: ModeCommand {
       entries.append(.problem("\(error), fix it in the file to change settings here"))
       config = Config()
     }
-    entries += Setting.all.map { .setting($0, config) }
-    entries += config.quicklinks.map(Entry.quicklink) + [.addQuicklink]
-    entries += config.hotkeys.map(Entry.hotkey) + [.addHotkey]
-    entries.append(.openFile)
+    switch page {
+    case .main:
+      entries += Setting.all.map { .setting($0, config) }
+      entries.append(.page(.quicklinks, count: config.quicklinks.count))
+      entries.append(.page(.hotkeys, count: config.hotkeys.count))
+      entries.append(.openFile)
+    case .quicklinks:
+      entries += [.addQuicklink] + config.quicklinks.map(Entry.quicklink)
+    case .hotkeys:
+      entries += [.addHotkey] + config.hotkeys.map(Entry.hotkey)
+    }
 
     let text = query.trimmingCharacters(in: .whitespaces)
     let rows = entries.map(row)
     let matched = zip(entries, rows).compactMap { entry, row -> (Entry, PanelRow)? in
       if case .problem = entry { return (entry, row) }
-      guard Fuzzy.score(text, row.title + " " + row.hint) != nil else { return nil }
+      // Hotkeys also match as typed in the config, like `opt+t` for ⌥T.
+      var haystack = row.title + " " + row.hint
+      if case .hotkey(let binding) = entry { haystack += " " + binding.keys }
+      guard Fuzzy.score(text, haystack) != nil else { return nil }
       var row = row
       row.matches = Fuzzy.positions(text, row.title)
       return (entry, row)
     }
     shown = matched.map(\.0)
-    guard !shown.isEmpty else { return .text("no setting matches “\(text)”") }
+    guard !shown.isEmpty else { return .text("nothing matches “\(text)”") }
     return .list(matched.map(\.1)) { [weak self] in self?.detail($0) ?? .text("") }
   }
 
@@ -70,9 +100,13 @@ final class SettingsCommand: ModeCommand {
     case .problem(let text): PanelRow(title: "! \(text)", dim: true, id: "problem")
     case .setting(let setting, let config):
       PanelRow(title: setting.title, hint: setting.shown(config), id: setting.key)
+    case .page(let page, let count):
+      PanelRow(
+        title: page == .hotkeys ? "hotkeys" : "quicklinks", hint: count == 0 ? "none" : "\(count)",
+        id: "page:\(page)")
     case .quicklink(let link):
       PanelRow(
-        title: "quicklink \(link.keyword)", hint: link.url(for: "")?.host() ?? "",
+        title: link.keyword, hint: link.url(for: "")?.host() ?? "",
         id: "quicklink:\(link.keyword)")
     case .addQuicklink: PanelRow(title: "add quicklink", hint: "+", id: "add-quicklink")
     case .hotkey(let binding):
@@ -89,6 +123,12 @@ final class SettingsCommand: ModeCommand {
     switch shown[row] {
     case .problem(let text): return .text(text)
     case .setting(let setting, _): return .text(setting.about)
+    case .page(.hotkeys, _):
+      return .text(
+        "Shortcuts that open an app or run a command from anywhere, without the launcher.")
+    case .page:
+      return .text(
+        "Keywords that open a URL with the rest of the query in it, like “gh swift”.")
     case .quicklink(let link):
       return .text(
         "Typing “\(link.keyword) something” opens\n\n\(link.url)\n\nwith the query in place of {query}."
@@ -119,6 +159,11 @@ final class SettingsCommand: ModeCommand {
     switch shown[row] {
     case .problem, .openFile:
       break
+    case .page(let page, _):
+      list.append(
+        CommandAction(title: "open", key: .enter) { [weak self] in
+          self.map { .enter($0.subpage(page), query: "") } ?? .stay
+        })
     case .setting(let setting, let config):
       if case .toggle(let path) = setting.kind {
         let on = config[keyPath: path]
@@ -185,7 +230,6 @@ final class SettingsCommand: ModeCommand {
 
   // MARK: - Editors
 
-  /// The editor for a top-level setting.
   /// The editor for a top-level setting; none for switches, which toggle in place.
   private func editor(_ setting: Setting, _ config: Config) -> SettingEditor? {
     switch setting.kind {

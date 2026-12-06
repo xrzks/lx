@@ -97,10 +97,10 @@ concealed or transient (password managers) are never recorded.
 it does; type to filter. ↵ toggles a switch or opens an editor that checks the
 new value as you type, and ↵ again saves it; ⎋ goes back. For a hotkey, press
 the keys (lx's own hotkeys pause meanwhile) or type them. Quicklinks and hotkeys
-are added in two steps, and a hotkey's app or command is picked from matches. ⌘⌫
-resets an option or removes a quicklink or hotkey, ⌘O opens the file. Saving
-rewrites only that line, keeping comments, and never writes a file lx can't
-read.
+each have their own page, where they are added in two steps, and a hotkey's app
+or command is picked from matches. ⌘⌫ resets an option or removes a quicklink or
+hotkey, ⌘O opens the file. Saving rewrites only that line, keeping comments, and
+never writes a file lx can't read.
 
 Settings live in `~/.config/lx/config.toml` (or `$XDG_CONFIG_HOME/lx`) and
 reload within two seconds of saving. Problems show as the first launcher row.
