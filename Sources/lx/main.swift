@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = Self.editMenu()
+    // Writing to a tool that already quit, like tau for `ai`, is an error, not a crash.
+    signal(SIGPIPE, SIG_IGN)
     do {
       let support = try FileManager.default.url(
         for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
@@ -36,14 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       settings = SettingsCommand(url: configURL)
       initConfig = InitConfigCommand(url: configURL)
       let timerCommand = TimerCommand(timers: timers)
+      let ai = AICommand(dir: support.appendingPathComponent("ai"))
       timerMenu = TimerMenu(timers: timers)
       launcher = LauncherController(
         frecency: try Frecency(db: db), history: try QueryHistory(db: db),
         commands: builtInCommands(
           clipboard: clipboard,
           emoji: EmojiCommand(history: try QueryHistory(db: db, table: "emoji", limit: 50)),
-          settings: settings, initConfig: initConfig, timer: timerCommand))
+          settings: settings, initConfig: initConfig, timer: timerCommand, ai: ai))
       timerMenu.onTick = { [weak self] in self?.launcher.refresh(timerCommand) }
+      ai.onChange = { [weak self] in self?.launcher.refresh(ai) }
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")
       NSApp.terminate(nil)

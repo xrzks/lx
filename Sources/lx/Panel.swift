@@ -282,12 +282,25 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     onSelect?(index)
   }
 
-  func showDetail(text: String) {
+  /// Shows `text` from the top, or with `follow` where it was scrolled to, staying at the
+  /// end if it was there, so text that grows, like a streamed answer, can be read as it comes.
+  func showDetail(text: String, follow: Bool = false) {
+    let clip = detailScroll.contentView
+    let atEnd =
+      clip.bounds.maxY >= (detailScroll.documentView?.frame.height ?? 0) - 4
+    let origin = clip.bounds.origin
     detailImage.isHidden = true
     detailScroll.isHidden = false
     detailText.string = text
     fit()
-    detailText.scrollToBeginningOfDocument(nil)
+    if !follow {
+      detailText.scrollToBeginningOfDocument(nil)
+    } else if atEnd {
+      detailText.scrollToEndOfDocument(nil)
+    } else {
+      clip.scroll(to: origin)
+      detailScroll.reflectScrolledClipView(clip)
+    }
   }
 
   func showDetail(image: NSImage?) {

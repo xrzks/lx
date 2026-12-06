@@ -1,8 +1,8 @@
 # lx
 
-`lx` is a minimal, local-only launcher for macOS: open apps, find files, run
-your own scripts, open quicklinks, look up words in the system dictionary,
-search clipboard history, and pick emoji and symbols.
+`lx` is a minimal launcher for macOS: open apps, find files, run your own
+scripts, open quicklinks, look up words in the system dictionary, search
+clipboard history, pick emoji and symbols, and ask an AI that searches the web.
 It runs in the background with no Dock icon, and no menu bar icon unless a
 timer runs, and shows a text-only panel set in Iosevka Term.
 
@@ -44,6 +44,10 @@ system's tinted and clear icon styles.
 | ↵    | kill      | quit the app, or SIGTERM the process on a port              |
 | ⌘↵   | kill      | force quit the app, or SIGKILL the process on a port        |
 | ⌘⌫   | timer     | cancel the running timer                                    |
+| ↵    | ai        | send the question, following up on the conversation         |
+| ⌘↵   | ai        | copy the last answer and close                              |
+| ⌘.   | ai        | stop the answer coming in                                   |
+| ⌘N   | ai        | start a new conversation                                    |
 | ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
 | ↑ ↓  | both      | move the selection (scroll the definition when defining)    |
@@ -70,6 +74,12 @@ Commands in the launcher:
   enabled in Dictionary.app, updating as you type.
 - `find [name]`: files and folders whose name contains every word, from
   Spotlight, up to 50 with those in your home folder first. ↵ opens one.
+- `ai [question]`: asks [tau](https://github.com/xrzks/tau) and shows its
+  answer as it comes in, following the end unless you scroll up. tau runs with
+  `--no-cwd --web`, so it can only search and read the web, through your login
+  shell, so it finds `tau` and `DEEPSEEK_API_KEY` as a terminal does. ↵ in the
+  mode asks a follow-up in the same conversation; `ai` alone shows the last
+  one, and `ai question` starts a new one.
 - `clipboard history [query]`: search past clips; the selection previews on
   the right. Pasting asks once for Accessibility permission (System Settings →
   Privacy & Security → Accessibility); until it is granted, ↵ only copies.

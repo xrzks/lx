@@ -28,6 +28,8 @@ enum Action {
   case back
   /// Ask the mode for its output again, keeping the selection on the same row.
   case refresh
+  /// Set the query and ask the mode for its output again, keeping the selection.
+  case setQuery(String)
   /// Show the text in the panel; typing goes back to the results.
   case show(String)
   /// Show the text a moment, then close, e.g. to confirm something done.
@@ -125,6 +127,9 @@ protocol ModeCommand: Command {
   var heading: String? { get }
   /// Whether it gets a row running the query when nothing else matches, like `define …`.
   var fallback: Bool { get }
+  /// Work of its own is running, like an answer coming in: the spinner stays on. Call
+  /// `LauncherController.refresh` when it changes.
+  var busy: Bool { get }
   /// Called after typing pauses; superseded calls are cancelled.
   func output(for query: String) async -> Output
   /// ↵ inside the mode; `row` is the selected row.
@@ -143,6 +148,7 @@ extension ModeCommand {
   var recordsHotkeys: Bool { false }
   var heading: String? { nil }
   var fallback: Bool { false }
+  var busy: Bool { false }
   func run(_ argument: String) -> Action { .enter(self, query: argument) }
   func submit(_ query: String, row: Int) -> Action { .stay }
   func actions(_ query: String, row: Int) -> [CommandAction] { [] }
@@ -164,10 +170,10 @@ struct InlineResult {
 /// (like clipboard history, which keeps a store) are built by the app and passed in.
 @MainActor func builtInCommands(
   clipboard: ClipboardCommand, emoji: EmojiCommand, settings: SettingsCommand,
-  initConfig: InitConfigCommand, timer: TimerCommand
+  initConfig: InitConfigCommand, timer: TimerCommand, ai: AICommand
 ) -> [Command] {
   [
-    DefineCommand(), FindCommand(), clipboard, emoji, settings, initConfig, KillCommand(),
+    DefineCommand(), FindCommand(), ai, clipboard, emoji, settings, initConfig, KillCommand(),
     timer, QuitCommand(),
   ]
 }

@@ -279,7 +279,7 @@ final class LauncherController {
       panel.present()
     case .enter(let command, let query), .replace(let command, let query):
       open(command, query: query)
-    case .stay, .refresh, .back:
+    case .stay, .refresh, .setQuery, .back:
       break
     case .close, .copy, .copyObjects, .paste, .open, .reveal:
       perform(action)
@@ -354,7 +354,7 @@ final class LauncherController {
     pending = Task { [weak self] in
       await work()
       guard let self, self.pendingID == id else { return }
-      self.panel.busy = false
+      self.panel.busy = self.mode?.busy ?? false
     }
   }
 
@@ -379,7 +379,7 @@ final class LauncherController {
       panel.setRows([])
       panel.setLayout(.detail)
       panel.detailMeta.stringValue = ""
-      panel.showDetail(text: text)
+      panel.showDetail(text: text, follow: keep)
       panel.collapsed = false
     case .rows(let rows), .list(let rows, _):
       if case .list(_, let preview) = output, !rows.isEmpty {
@@ -462,6 +462,9 @@ final class LauncherController {
       back()
     case .refresh:
       if let mode { request(panel.query, from: mode, delay: 0, keep: true) }
+    case .setQuery(let query):
+      panel.query = query
+      if let mode { request(query, from: mode, delay: 0, keep: true) }
     case .show(let text):
       items = []
       show(.text(text))

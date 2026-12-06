@@ -27,7 +27,8 @@ differ.
   shows.
 - **⌘K menu**: the overlay with the selected row's actions, bottom right, with
   its own filter line. Each entry is an **action** (`CommandAction`).
-- **spinner**: at the end of the query line while slow work runs.
+- **spinner**: at the end of the query line while slow work runs, or while a
+  mode works on its own, like `ai` receiving an answer (`busy`).
 - **flash**: text shown a moment before the panel closes, to confirm something.
 - **problem row**: the first launcher row, showing a broken config.
 - **collapse**: the panel shrinking to just the query line when there is nothing
@@ -106,3 +107,5 @@ differ.
 - **`Output`**: what a mode shows for its query: `.none`, `.text`, `.rows`, or
   `.list` with a preview.
 - **refresh**: asking a mode for its output again, keeping the selection.
+- **conversation**: in `ai`, the questions and answers since it last started
+  over; a follow-up continues the same tau session.
