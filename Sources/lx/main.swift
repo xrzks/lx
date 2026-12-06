@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var initConfig: InitConfigCommand!
   private let timers = Timers()
   private var timerMenu: TimerMenu!
+  private var ai: AICommand!
   /// A hotkey is being recorded in settings, so lx's own hotkeys stay unregistered.
   private var recording = false
 
@@ -48,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           settings: settings, initConfig: initConfig, timer: timerCommand, ai: ai))
       timerMenu.onTick = { [weak self] in self?.launcher.refresh(timerCommand) }
       ai.onChange = { [weak self] in self?.launcher.refresh(ai) }
+      self.ai = ai
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")
       NSApp.terminate(nil)
@@ -74,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       if recording { self.hotkeys.unregisterAll() } else { self.applyConfig() }
     }
 
+    ai.onAvailable = { [weak self] in self?.applyConfig() }
+    ai.check()
     applyConfig()
     launcher.forgetMissing()
     // Timers outlast lx, so one started before a restart still counts down.
@@ -118,7 +122,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard !recording else { return }
     hotkeys.unregisterAll()
     var bindings: [(String, String, () -> Void)] = [
-      ("launcher_hotkey", config.launcherHotkey, { [weak self] in self?.launcher.toggle() })
+      (
+        "launcher_hotkey", config.launcherHotkey,
+        { [weak self] in
+          // tau may have been installed since lx started.
+          self?.ai.check()
+          self?.launcher.toggle()
+        }
+      )
     ]
     for binding in config.hotkeys {
       let target = binding.target

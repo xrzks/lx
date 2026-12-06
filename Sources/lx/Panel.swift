@@ -285,13 +285,45 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// Shows `text` from the top, or with `follow` where it was scrolled to, staying at the
   /// end if it was there, so text that grows, like a streamed answer, can be read as it comes.
   func showDetail(text: String, follow: Bool = false) {
+    showDetail(follow: follow) { detailText.string = text }
+  }
+
+  /// Shows styled text like `showDetail(text:)`; links open on click.
+  func showDetail(runs: [TextRun], follow: Bool = false) {
+    let text = NSMutableAttributedString()
+    for run in runs {
+      text.append(NSAttributedString(string: run.text, attributes: Self.attributes(run)))
+    }
+    showDetail(follow: follow) { detailText.textStorage?.setAttributedString(text) }
+  }
+
+  private static func attributes(_ run: TextRun) -> [NSAttributedString.Key: Any] {
+    var font = Self.font
+    if run.style.contains(.bold) {
+      font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+    }
+    if run.style.contains(.italic) {
+      font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+    }
+    var color = NSColor.labelColor
+    if run.style.contains(.code) { color = .systemOrange }
+    if run.style.contains(.dim) { color = .secondaryLabelColor }
+    var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+    if run.style.contains(.strike) {
+      attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+    }
+    if let link = run.link { attributes[.link] = link }
+    return attributes
+  }
+
+  private func showDetail(follow: Bool, set: () -> Void) {
     let clip = detailScroll.contentView
     let atEnd =
       clip.bounds.maxY >= (detailScroll.documentView?.frame.height ?? 0) - 4
     let origin = clip.bounds.origin
     detailImage.isHidden = true
     detailScroll.isHidden = false
-    detailText.string = text
+    set()
     fit()
     if !follow {
       detailText.scrollToBeginningOfDocument(nil)

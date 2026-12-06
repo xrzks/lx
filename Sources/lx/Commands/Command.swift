@@ -1,4 +1,5 @@
 import AppKit
+import LxCore
 
 // Extensions never touch the panel: they return an `Action` or `Output` and the launcher
 // renders it, so every command looks and behaves alike. Need something new? Add a case.
@@ -45,6 +46,8 @@ enum Output {
   case none
   /// Scrollable text filling the panel.
   case text(String)
+  /// Scrollable styled text, like Markdown from `Markdown.render`.
+  case styled([TextRun])
   /// A list; ↵ passes the selected index to `submit`.
   case rows([PanelRow])
   /// A list with a preview of the selected row beside it, asked for on every move.
@@ -101,6 +104,8 @@ struct CommandAction {
 protocol Command: AnyObject {
   /// Stable and unique: launch history is keyed on it.
   var id: String { get }
+  /// Whether the launcher offers it now; a command that needs a missing tool hides.
+  var available: Bool { get }
   /// Shown in the list and fuzzy-matched against the query.
   var name: String { get }
   var icon: NSImage? { get }
@@ -139,6 +144,7 @@ protocol ModeCommand: Command {
 }
 
 extension Command {
+  var available: Bool { true }
   var hint: String { "command" }
   var takesArgument: Bool { false }
 }

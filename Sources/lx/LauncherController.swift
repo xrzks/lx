@@ -35,7 +35,9 @@ final class LauncherController {
   private let commands: [Command]
   private var scripts: [Script] = []
   private var scriptCommands: [Command] = []
-  private var allCommands: [Command] {
+  private var allCommands: [Command] { everyCommand.filter(\.available) }
+  /// Hidden ones too, whose launch counts are kept for when they come back.
+  private var everyCommand: [Command] {
     commands + scriptCommands + quicklinks + (webCommand.map { [$0] } ?? [])
   }
   private let inlines: [Inline]
@@ -125,7 +127,7 @@ final class LauncherController {
   /// Drops launch counts of apps that were uninstalled and commands that are gone. Call it
   /// once quicklinks are set, or their counts go too.
   func forgetMissing() {
-    let ids = Set(allCommands.map { "cmd:\($0.id)" })
+    let ids = Set(everyCommand.map { "cmd:\($0.id)" })
     try? frecency.prune { key in
       key.hasPrefix("cmd:") ? ids.contains(key) : FileManager.default.fileExists(atPath: key)
     }
@@ -375,11 +377,15 @@ final class LauncherController {
     case .none:
       panel.setRows([])
       panel.collapsed = true
-    case .text(let text):
+    case .text, .styled:
       panel.setRows([])
       panel.setLayout(.detail)
       panel.detailMeta.stringValue = ""
-      panel.showDetail(text: text, follow: keep)
+      if case .styled(let runs) = output {
+        panel.showDetail(runs: runs, follow: keep)
+      } else if case .text(let text) = output {
+        panel.showDetail(text: text, follow: keep)
+      }
       panel.collapsed = false
     case .rows(let rows), .list(let rows, _):
       if case .list(_, let preview) = output, !rows.isEmpty {

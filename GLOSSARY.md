@@ -104,8 +104,9 @@ differ.
 
 - **`Action`**: what the launcher does after a command runs, like `.copy`,
   `.enter`, `.show`. Not to be confused with a ⌘K action.
-- **`Output`**: what a mode shows for its query: `.none`, `.text`, `.rows`, or
-  `.list` with a preview.
+- **`Output`**: what a mode shows for its query: `.none`, `.text`, `.styled`
+  (text with runs of bold, code and the like, as `Markdown.render` makes),
+  `.rows`, or `.list` with a preview.
 - **refresh**: asking a mode for its output again, keeping the selection.
 - **conversation**: in `ai`, the questions and answers since it last started
   over; a follow-up continues the same tau session.

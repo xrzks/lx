@@ -1,4 +1,5 @@
 import AppKit
+import LxCore
 
 /// `ai [question]`: asks tau, which may only search and read the web, and shows its answer
 /// as it comes in. ↵ in the mode sends a follow-up in the same conversation; it lasts until
@@ -12,6 +13,8 @@ final class AICommand: ModeCommand {
 
   /// Called on the main actor whenever the conversation changes, to refresh the panel.
   var onChange: (() -> Void)?
+  /// Called once tau is found, so hotkeys and aliases naming `ai` check out.
+  var onAvailable: (() -> Void)?
 
   /// tau's working directory: `-c` continues its newest session there, so it only ever
   /// finds lx's own.
@@ -26,6 +29,23 @@ final class AICommand: ModeCommand {
   }
 
   var busy: Bool { job != nil }
+  /// tau is on the login shell's PATH; until `check` finds it, `ai` stays hidden.
+  private(set) var available = false
+  private var checking = false
+
+  /// Looks for tau through the login shell, unless it was found already.
+  func check() {
+    guard !available, !checking else { return }
+    checking = true
+    let shell = Self.loginShell
+    Task { [weak self] in
+      let result = await ProcessRunner.run([shell, "-l", "-c", "command -v tau"])
+      guard let self else { return }
+      self.checking = false
+      self.available = result.status == 0 && !result.stdout.isEmpty
+      if self.available { self.onAvailable?() }
+    }
+  }
 
   /// `ai question` from the launcher starts a new conversation; `ai` alone shows the last one.
   func run(_ argument: String) -> Action {
@@ -38,7 +58,7 @@ final class AICommand: ModeCommand {
   }
 
   func output(for query: String) async -> Output {
-    turns.isEmpty ? .none : .text(transcript)
+    turns.isEmpty ? .none : .styled(transcript)
   }
 
   func submit(_ query: String, row: Int) -> Action {
@@ -70,10 +90,15 @@ final class AICommand: ModeCommand {
     return actions
   }
 
-  private var transcript: String {
-    turns.map { turn in
-      "› \(turn.question)\n\n" + (turn.answer.isEmpty ? "…" : turn.answer)
-    }.joined(separator: "\n\n")
+  /// Each question, then its answer rendered from Markdown.
+  private var transcript: [TextRun] {
+    var runs: [TextRun] = []
+    for (n, turn) in turns.enumerated() {
+      runs.append(TextRun((n > 0 ? "\n\n" : "") + "› ", .dim))
+      runs.append(TextRun(turn.question + "\n\n", .bold))
+      runs += turn.answer.isEmpty ? [TextRun("…", .dim)] : Markdown.render(turn.answer)
+    }
+    return runs
   }
 
   private func reset() {
@@ -92,7 +117,7 @@ final class AICommand: ModeCommand {
     let process = Process()
     let shell = Self.loginShell
     process.executableURL = URL(fileURLWithPath: shell)
-    process.arguments = ["-l", "-c", "exec tau --no-cwd --web" + (started ? " -c" : "")]
+    process.arguments = ["-l", "-c", "exec tau --no-cwd --web --math" + (started ? " -c" : "")]
     process.environment = ProcessRunner.environment
     process.currentDirectoryURL = dir
     let input = Pipe()
