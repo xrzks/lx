@@ -20,6 +20,16 @@ import Testing
     #expect(runs.first { $0.text == "link" }?.link == URL(string: "https://x.org"))
   }
 
+  @Test func linksBareAddresses() {
+    let runs = Markdown.render("See https://go.dev/dl/. Or `https://no.link` and **https://b.org**")
+    #expect(text(runs) == "See https://go.dev/dl/. Or https://no.link and https://b.org")
+    #expect(
+      runs.first { $0.text == "https://go.dev/dl/" }?.link == URL(string: "https://go.dev/dl/"))
+    #expect(runs.first { $0.text == "https://no.link" }?.link == nil)
+    let bold = runs.first { $0.text == "https://b.org" }
+    #expect(bold?.link == URL(string: "https://b.org") && bold?.style == .bold)
+  }
+
   @Test func keepsEscapedMarkupAsText() {
     #expect(text(Markdown.render(#"ax² \+ b\_c = 5\*3"#)) == "ax² + b_c = 5*3")
   }

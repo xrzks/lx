@@ -23,7 +23,7 @@ struct PanelAction {
 /// The floating text-only panel: a prompt and query line, then a list,
 /// a detail pane, or both side by side.
 final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDataSource,
-  NSTableViewDelegate
+  NSTableViewDelegate, NSTextViewDelegate
 {
   enum Layout { case list, listAndDetail, detail }
 
@@ -55,6 +55,8 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   var onHotkey: ((NSEvent) -> Bool)?
   /// After the panel hides, however that happened.
   var onDismiss: (() -> Void)?
+  /// A link in the text was clicked.
+  var onLink: ((URL) -> Void)?
 
   /// Whether any row has an icon; a list with none needs no room for them.
   private var rowsHaveIcons = false
@@ -418,6 +420,11 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
     detailText.isEditable = false
     detailText.isSelectable = true
+    detailText.delegate = self
+    detailText.linkTextAttributes = [
+      .foregroundColor: NSColor.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
+      .cursor: NSCursor.pointingHand,
+    ]
     detailText.drawsBackground = false
     detailText.font = Self.font
     detailText.textColor = .labelColor
@@ -710,6 +717,13 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     guard row != table.selectedRow else { return }
     table.selectRowIndexes([row], byExtendingSelection: false)
     table.scrollRowToVisible(row)
+  }
+
+  func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+    let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:))
+    guard let url, let onLink else { return false }
+    onLink(url)
+    return true
   }
 
   @objc private func clicked() {

@@ -74,13 +74,14 @@ Commands in the launcher:
   enabled in Dictionary.app, updating as you type.
 - `find [name]`: files and folders whose name contains every word, from
   Spotlight, up to 50 with those in your home folder first. ↵ opens one.
-- `ai [question]`: asks [tau](https://github.com/xrzks/tau) and shows its
-  answer as it comes in, with Markdown and LaTeX rendered, following the end
-  unless you scroll up. tau runs with `--no-cwd --web --math`, so it can only
-  search and read the web, through your login shell, so it finds `tau` and
-  `DEEPSEEK_API_KEY` as a terminal does; without `tau` there, `ai` is hidden.
-  ↵ in the mode asks a follow-up in the same conversation; `ai` alone shows the
-  last one, and `ai question` starts a new one.
+- `ai [question]`: asks [tau](https://github.com/xrzks/tau) and shows its answer
+  as it comes in, with Markdown and LaTeX rendered, following the end unless you
+  scroll up. Clicking a link, or a bare address, opens it. tau runs with
+  `--no-cwd --web --math`, so it can only search and read the web, through your
+  login shell, so it finds `tau` and `DEEPSEEK_API_KEY` as a terminal does;
+  without `tau` there, `ai` is hidden. ↵ in the mode asks a follow-up in the
+  same conversation; `ai` alone shows the last one, and `ai question` starts a
+  new one.
 - `clipboard history [query]`: search past clips; the selection previews on
   the right. Pasting asks once for Accessibility permission (System Settings →
   Privacy & Security → Accessibility); until it is granted, ↵ only copies.

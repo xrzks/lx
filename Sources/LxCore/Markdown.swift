@@ -120,14 +120,14 @@ public enum Markdown {
   /// Emphasis, code spans, strikethrough and links, as CommonMark reads them.
   static func inline(_ text: String, _ base: TextStyle = [], into out: inout Output) {
     guard text.contains(where: { "*_`~[<\\&".contains($0) }) else {
-      out.append(text, base)
+      out.appendLinking(text, base)
       return
     }
     let options = AttributedString.MarkdownParsingOptions(
       interpretedSyntax: .inlineOnlyPreservingWhitespace,
       failurePolicy: .returnPartiallyParsedIfPossible)
     guard let parsed = try? AttributedString(markdown: text, options: options) else {
-      out.append(text, base)
+      out.appendLinking(text, base)
       return
     }
     for run in parsed.runs {
@@ -138,7 +138,12 @@ public enum Markdown {
         if intent.contains(.code) { style.insert(.code) }
         if intent.contains(.strikethrough) { style.insert(.strike) }
       }
-      out.append(String(parsed[run.range].characters), style, link: run.link)
+      let piece = String(parsed[run.range].characters)
+      if run.link == nil, !style.contains(.code) {
+        out.appendLinking(piece, style)
+      } else {
+        out.append(piece, style, link: run.link)
+      }
     }
   }
 
@@ -246,6 +251,25 @@ public enum Markdown {
         runs.append(TextRun(text, style, link: link))
       }
     }
+
+    /// Appends `text`, making the bare web addresses in it links.
+    mutating func appendLinking(_ text: String, _ style: TextStyle = []) {
+      var rest = Substring(text)
+      while let match = rest.firstMatch(of: Output.address) {
+        var end = match.range.upperBound
+        // Punctuation ending a sentence is not part of the address.
+        while end > match.range.lowerBound, ".,;:!?'\"".contains(rest[rest.index(before: end)]) {
+          end = rest.index(before: end)
+        }
+        let address = String(rest[match.range.lowerBound..<end])
+        append(String(rest[..<match.range.lowerBound]), style)
+        append(address, style, link: URL(string: address))
+        rest = rest[end...]
+      }
+      append(String(rest), style)
+    }
+
+    private nonisolated(unsafe) static let address = /https?:\/\/[^\s<>()\[\]`]+/
 
     /// Starts a line with `text`, after a line break unless it is the first.
     mutating func line(_ text: String, _ style: TextStyle = []) {

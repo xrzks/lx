@@ -112,6 +112,7 @@ final class LauncherController {
     panel.onCancel = { [weak self] in self?.cancel() }
     panel.onActions = { [weak self] in self?.actions($0) ?? [] }
     panel.onSelect = { [weak self] in self?.select($0) }
+    panel.onLink = { [weak self] in self?.perform(.open($0)) }
     panel.onKey = { [weak self] in self?.key($0, $1) ?? false }
     panel.onHotkey = { [weak self] in self?.panelHotkey($0) ?? false }
     // A hidden recorder would keep the hotkeys paused, so closing leaves it.
