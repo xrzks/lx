@@ -95,7 +95,8 @@ return an `Action` or `Output` and the launcher renders it.
 Clipboard history keeps text, rich text, images and copied files in
 `~/Library/Application Support/lx`. A copy that is already in history moves to
 the top. Search looks at the first 2000 characters of each entry. Entries marked
-concealed or transient (password managers) are never recorded.
+concealed or transient (password managers) are never recorded, nor text over 1
+MB or images over 20 MB; rich text or HTML over 1 MB is kept as plain text.
 
 ## Options
 

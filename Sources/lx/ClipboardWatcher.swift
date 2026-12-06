@@ -46,6 +46,10 @@ final class ClipboardWatcher {
     }
 
     if let text = pasteboard.string(forType: .string), !text.allSatisfy(\.isWhitespace) {
+      guard text.utf8.count <= ClipboardStore.maxTextBytes else {
+        log.info("clipboard: skipped \(text.utf8.count) bytes of text, over the limit")
+        return nil
+      }
       let rtf = pasteboard.data(forType: .rtf)
       let html = pasteboard.data(forType: .html)
       var clip = NewClip(kind: rtf == nil && html == nil ? .text : .rich)
@@ -56,11 +60,18 @@ final class ClipboardWatcher {
       return clip
     }
 
+    // Uncompressed TIFF runs several times the size of its PNG; past that, converting it
+    // would stall the main thread for an image too large to keep anyway.
     let png =
       pasteboard.data(forType: .png)
-      ?? pasteboard.data(forType: .tiff).flatMap {
-        NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:])
+      ?? pasteboard.data(forType: .tiff).flatMap { tiff -> Data? in
+        guard tiff.count <= 5 * ClipboardStore.maxImageBytes else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
       }
+    if let png, png.count > ClipboardStore.maxImageBytes {
+      log.info("clipboard: skipped a \(png.count)-byte image, over the limit")
+      return nil
+    }
     if let png, let rep = NSBitmapImageRep(data: png) {
       var clip = NewClip(kind: .image)
       clip.png = png

@@ -284,6 +284,30 @@ import Testing
     #expect(try store.richData(id: entry.id).html == Data("<b>hello</b>".utf8))
   }
 
+  @Test func skipsClipsOverTheCaps() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try store.add(text(String(repeating: "a", count: ClipboardStore.maxTextBytes + 1)))
+    var image = NewClip(kind: .image)
+    image.png = Data(count: ClipboardStore.maxImageBytes + 1)
+    try store.add(image)
+    #expect(try store.list().isEmpty)
+    try store.add(text(String(repeating: "a", count: ClipboardStore.maxTextBytes)))
+    #expect(try store.list().count == 1)
+  }
+
+  @Test func dropsOversizedRichPayload() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var clip = NewClip(kind: .rich)
+    clip.text = "hello"
+    clip.html = Data(count: ClipboardStore.maxTextBytes + 1)
+    try store.add(clip)
+    let entry = try #require(try store.list().first)
+    #expect(entry.kind == .text)
+    #expect(try store.richData(id: entry.id).html == nil)
+  }
+
   @Test func titles() {
     func entry(_ kind: ClipEntry.Kind, _ text: String) -> ClipEntry {
       ClipEntry(

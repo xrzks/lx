@@ -57,6 +57,11 @@ public struct NewClip: Sendable {
 public final class ClipboardStore {
   /// Characters of text loaded per entry for listing and searching.
   public static let previewLength = 2000
+  /// Text, RTF or HTML larger than this many bytes is not kept: the text skips the clip,
+  /// an oversized RTF or HTML payload is dropped and the clip kept as plain text.
+  public static let maxTextBytes = 1_000_000
+  /// PNGs larger than this many bytes are not kept.
+  public static let maxImageBytes = 20_000_000
 
   private let db: Database
   public let imageDir: URL
@@ -89,9 +94,9 @@ public final class ClipboardStore {
   }
 
   /// Stores a clip. A clip already in history moves to the top instead of duplicating.
+  /// Clips over `maxTextBytes` or `maxImageBytes` are skipped.
   public func add(_ clip: NewClip, at date: Date = Date()) throws {
-    if clip.kind == .image, clip.png == nil { return }
-    if clip.kind != .image, clip.text.allSatisfy(\.isWhitespace) { return }
+    guard let clip = Self.capped(clip) else { return }
 
     let hash = Self.hash(clip)
     var imageName: String?
@@ -202,6 +207,23 @@ public final class ClipboardStore {
     for name in images {
       try? FileManager.default.removeItem(at: imageDir.appendingPathComponent(name))
     }
+  }
+
+  /// The clip as it is stored: nil when blank or too large, without RTF or HTML over
+  /// `maxTextBytes`.
+  static func capped(_ clip: NewClip) -> NewClip? {
+    var clip = clip
+    if clip.kind == .image {
+      guard let png = clip.png, png.count <= maxImageBytes else { return nil }
+      return clip
+    }
+    guard clip.text.utf8.count <= maxTextBytes, !clip.text.allSatisfy(\.isWhitespace) else {
+      return nil
+    }
+    if let rtf = clip.rtf, rtf.count > maxTextBytes { clip.rtf = nil }
+    if let html = clip.html, html.count > maxTextBytes { clip.html = nil }
+    if clip.kind == .rich, clip.rtf == nil, clip.html == nil { clip.kind = .text }
+    return clip
   }
 
   static func hash(_ clip: NewClip) -> String {
