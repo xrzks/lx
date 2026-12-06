@@ -69,7 +69,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// Instead of the query line, for a list you browse. The field stays first responder,
   /// invisible, until `/` brings it back to filter.
   private let headingLabel = NSTextField(labelWithString: "")
-  /// `/` was pressed under a heading: the query line is back, prompted by the heading.
+  /// `/` was pressed under a heading: the query line is back, prompted by "heading /".
   private var searching = false
   /// The mode's own prompt and placeholder, for when no heading replaces them.
   private var modePrompt = ""
@@ -228,7 +228,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     headingLabel.isHidden = !browsing
     field.alphaValue = browsing ? 0 : 1
     if let heading, searching {
-      prompt.stringValue = heading + " ›"
+      prompt.stringValue = heading + " /"
       prompt.isHidden = false
       field.placeholderString = "filter"
     } else {
