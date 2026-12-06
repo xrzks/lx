@@ -17,8 +17,8 @@ public struct ConfigFile: Equatable, Sendable {
 
   public var text: String { lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n" }
 
-  /// What `init config` writes: the clipboard hotkey, and every other option commented out
-  /// at its default.
+  /// What `init config` writes: the clipboard and settings hotkeys, and every other option
+  /// commented out at its default.
   public static let starter = """
     # lx settings. Changes apply within two seconds of saving.
 
@@ -33,6 +33,9 @@ public struct ConfigFile: Equatable, Sendable {
 
     [hotkeys]
     "shift+cmd+v" = "clipboard history"
+
+    [panel_hotkeys]
+    "cmd+," = "lx settings"
 
     [aliases]
     # gt = "Ghostty"

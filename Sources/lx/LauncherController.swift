@@ -76,6 +76,8 @@ final class LauncherController {
   var quicklinks: [Command] = []
   /// From the config's `[aliases]`.
   var aliases: [Alias] = []
+  /// From the config's `[panel_hotkeys]`: what each runs while the panel has focus.
+  var panelHotkeys: [Hotkey: String] = [:]
   /// The config's `search_url`; empty means no "search the web" row or command.
   var searchURL = "" {
     didSet { webCommand = searchURL.isEmpty ? nil : WebSearchCommand(template: searchURL) }
@@ -103,6 +105,7 @@ final class LauncherController {
     panel.onActions = { [weak self] in self?.actions($0) ?? [] }
     panel.onSelect = { [weak self] in self?.select($0) }
     panel.onKey = { [weak self] in self?.key($0, $1) ?? false }
+    panel.onHotkey = { [weak self] in self?.panelHotkey($0) ?? false }
     // A hidden recorder would keep the hotkeys paused, so closing leaves it.
     panel.onDismiss = { [weak self] in
       guard let self, self.recording else { return }
@@ -193,16 +196,46 @@ final class LauncherController {
 
   /// Runs `target` from a `[hotkeys]` entry: opens an app, enters a mode like `open` does,
   /// or runs a command, showing the panel only for output. False when nothing has the name.
+  /// `inPanel`, for `[panel_hotkeys]`, enters a mode on top of the current one, so ⎋ goes back.
   @discardableResult
-  func run(_ target: String) -> Bool {
+  func run(_ target: String, inPanel: Bool = false) -> Bool {
     guard let item = resolve(target) else { return false }
     switch item {
     case .app(let app): perform(.open(URL(fileURLWithPath: app.path)))
-    case .command(let command as ModeCommand, let argument): open(command, query: argument)
+    case .command(let command as ModeCommand, let argument):
+      if !inPanel {
+        open(command, query: argument)
+      } else if mode !== command {
+        perform(.enter(command, query: argument))
+      }
     case .command(let command, let argument): performHidden(command.run(argument))
     case .inline: break
     }
     return true
+  }
+
+  /// A `[panel_hotkeys]` key while the panel has focus; a held key runs it once.
+  private func panelHotkey(_ event: NSEvent) -> Bool {
+    guard let hotkey = Self.hotkey(of: event), let target = panelHotkeys[hotkey] else {
+      return false
+    }
+    if !event.isARepeat, !run(target, inPanel: true) {
+      log.error("panel hotkey: no app or command named \(target, privacy: .public)")
+    }
+    return true
+  }
+
+  /// The hotkey `event` presses; nil for keys lx cannot bind.
+  private static func hotkey(of event: NSEvent) -> Hotkey? {
+    let code = UInt32(event.keyCode)
+    guard Hotkey.name(of: code) != nil else { return nil }
+    let flags = event.modifierFlags
+    var mods: UInt32 = 0
+    if flags.contains(.control) { mods |= Hotkey.control }
+    if flags.contains(.option) { mods |= Hotkey.option }
+    if flags.contains(.shift) { mods |= Hotkey.shift }
+    if flags.contains(.command) { mods |= Hotkey.command }
+    return Hotkey(keyCode: code, modifiers: mods)
   }
 
   /// What an alias starting `target` stands for, else an app or command named exactly
@@ -281,15 +314,9 @@ final class LauncherController {
 
   /// A key with ⌘, ⌥ or ⌃ in a recording mode: its hotkey text becomes the query.
   private func record(_ event: NSEvent) -> Bool {
-    let code = UInt32(event.keyCode)
-    guard let mode, mode.recordsHotkeys, Hotkey.name(of: code) != nil else { return false }
-    let flags = event.modifierFlags
-    var mods: UInt32 = 0
-    if flags.contains(.control) { mods |= Hotkey.control }
-    if flags.contains(.option) { mods |= Hotkey.option }
-    if flags.contains(.shift) { mods |= Hotkey.shift }
-    if flags.contains(.command) { mods |= Hotkey.command }
-    let text = Hotkey(keyCode: code, modifiers: mods).text
+    guard let mode, mode.recordsHotkeys, let text = Self.hotkey(of: event)?.text else {
+      return false
+    }
     panel.query = text
     request(text, from: mode, delay: 0)
     return true

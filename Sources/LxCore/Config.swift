@@ -10,8 +10,10 @@ public struct Config: Equatable, Sendable {
   public var searchURL = "https://duckduckgo.com/?q={query}"
   /// The `[quicklinks]` table, in file order.
   public var quicklinks: [Quicklink] = []
-  /// The `[hotkeys]` table, in file order.
+  /// The `[hotkeys]` table, in file order: global, they work from anywhere.
   public var hotkeys: [HotkeyBinding] = []
+  /// The `[panel_hotkeys]` table, in file order: they only work while the panel has focus.
+  public var panelHotkeys: [HotkeyBinding] = []
   /// The `[aliases]` table, in file order.
   public var aliases: [Alias] = []
 
@@ -34,8 +36,8 @@ public struct Config: Equatable, Sendable {
   }
 
   /// Parses the TOML subset lx uses: `key = "string" | integer | bool`, `#` comments, a
-  /// `[quicklinks]` table of `keyword = "url"`, a `[hotkeys]` table of `"keys" = "target"` and
-  /// an `[aliases]` table of `keyword = "target"`.
+  /// `[quicklinks]` table of `keyword = "url"`, `[hotkeys]` and `[panel_hotkeys]` tables of
+  /// `"keys" = "target"` and an `[aliases]` table of `keyword = "target"`.
   public static func parse(_ text: String) throws -> Config {
     var config = Config()
     var table: String?
@@ -47,7 +49,9 @@ public struct Config: Equatable, Sendable {
       let lineNo = index + 1
       if line.hasPrefix("[") {
         let name = line.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
-        guard line.hasSuffix("]"), ["quicklinks", "hotkeys", "aliases"].contains(name) else {
+        guard line.hasSuffix("]"),
+          ["quicklinks", "hotkeys", "panel_hotkeys", "aliases"].contains(name)
+        else {
           throw ConfigError.syntax(line: lineNo, "unknown table \(line)")
         }
         guard seenTables.insert(name).inserted else {
@@ -61,7 +65,7 @@ public struct Config: Equatable, Sendable {
       }
       let key = line[..<eq].trimmingCharacters(in: .whitespaces)
       let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-      if table == "hotkeys" {
+      if table == "hotkeys" || table == "panel_hotkeys" {
         let keys = unquote(key)
         let hotkey: Hotkey
         do { hotkey = try Hotkey.parse(keys) } catch {
@@ -75,7 +79,12 @@ public struct Config: Equatable, Sendable {
         guard !target.isEmpty else {
           throw ConfigError.syntax(line: lineNo, "hotkey \(keys) needs an app or command")
         }
-        config.hotkeys.append(HotkeyBinding(keys: keys, target: target))
+        let binding = HotkeyBinding(keys: keys, target: target)
+        if table == "hotkeys" {
+          config.hotkeys.append(binding)
+        } else {
+          config.panelHotkeys.append(binding)
+        }
         continue
       }
       if table == "quicklinks" {

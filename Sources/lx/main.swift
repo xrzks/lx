@@ -140,6 +140,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         problems.append("\(name): \(error)")
       }
     }
+    var panelHotkeys: [Hotkey: String] = [:]
+    for binding in config.panelHotkeys {
+      if !launcher.canRun(binding.target) {
+        problems.append("panel hotkey \(binding.keys): no app or command named \(binding.target)")
+      }
+      guard let hotkey = try? Hotkey.parse(binding.keys) else { continue }
+      if let other = used[hotkey] {
+        problems.append("panel hotkey \(binding.keys) is already lx's \(other)")
+      } else {
+        panelHotkeys[hotkey] = binding.target
+      }
+    }
+    launcher.panelHotkeys = panelHotkeys
     launcher.notice = problems.isEmpty ? nil : problems.joined(separator: "; ")
     for problem in problems { log.error("\(problem, privacy: .public)") }
   }

@@ -1,8 +1,8 @@
 import AppKit
 import LxCore
 
-/// `init config`: writes a starter `config.toml` with the clipboard hotkey and every other
-/// option commented out, then opens it. lx never writes the file on its own.
+/// `init config`: writes a starter `config.toml` with the clipboard and settings hotkeys and
+/// every other option commented out, then opens it. lx never writes the file on its own.
 final class InitConfigCommand: Command {
   let id = "init-config"
   let name = "init config"

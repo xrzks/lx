@@ -3,10 +3,14 @@ import LxCore
 
 /// `lx settings`: every setting with its value and what it does. ↵ toggles a switch or
 /// opens an editor that checks the new value as you type; ⌘⌫ resets a setting. Quicklinks,
-/// hotkeys and aliases each have their own page, where ⌘⌫ removes one. Saving rewrites only that
-/// line of `config.toml`.
+/// hotkeys, panel hotkeys and aliases each have their own page, where ⌘⌫ removes one. Saving
+/// rewrites only that line of `config.toml`.
 final class SettingsCommand: ModeCommand {
-  enum Page { case main, quicklinks, hotkeys, aliases }
+  enum Page {
+    case main, quicklinks, hotkeys, panelHotkeys, aliases
+
+    var title: String { self == .panelHotkeys ? "panel hotkeys" : "\(self)" }
+  }
 
   let id: String
   let name: String
@@ -33,6 +37,10 @@ final class SettingsCommand: ModeCommand {
     case .quicklinks:
       (id, name, heading) = ("settings-quicklinks", "quicklinks", "settings › quicklinks")
     case .hotkeys: (id, name, heading) = ("settings-hotkeys", "hotkeys", "settings › hotkeys")
+    case .panelHotkeys:
+      (id, name, heading) = (
+        "settings-panel-hotkeys", "panel hotkeys", "settings › panel hotkeys"
+      )
     case .aliases: (id, name, heading) = ("settings-aliases", "aliases", "settings › aliases")
     }
   }
@@ -75,12 +83,15 @@ final class SettingsCommand: ModeCommand {
       entries += Setting.all.map { .setting($0, config) }
       entries.append(.page(.quicklinks, count: config.quicklinks.count))
       entries.append(.page(.hotkeys, count: config.hotkeys.count))
+      entries.append(.page(.panelHotkeys, count: config.panelHotkeys.count))
       entries.append(.page(.aliases, count: config.aliases.count))
       entries.append(.openFile)
     case .quicklinks:
       entries += [.addQuicklink] + config.quicklinks.map(Entry.quicklink)
     case .hotkeys:
       entries += [.addHotkey] + config.hotkeys.map(Entry.hotkey)
+    case .panelHotkeys:
+      entries += [.addHotkey] + config.panelHotkeys.map(Entry.hotkey)
     case .aliases:
       entries += [.addAlias] + config.aliases.map(Entry.alias)
     }
@@ -108,7 +119,7 @@ final class SettingsCommand: ModeCommand {
     case .setting(let setting, let config):
       PanelRow(title: setting.title, hint: setting.shown(config), id: setting.key)
     case .page(let page, let count):
-      PanelRow(title: "\(page)", hint: count == 0 ? "none" : "\(count)", id: "page:\(page)")
+      PanelRow(title: page.title, hint: count == 0 ? "none" : "\(count)", id: "page:\(page)")
     case .quicklink(let link):
       PanelRow(
         title: link.keyword, hint: link.url(for: "")?.host() ?? "",
@@ -134,6 +145,8 @@ final class SettingsCommand: ModeCommand {
     case .page(.hotkeys, _):
       return .text(
         "Shortcuts that open an app or run a command from anywhere, without the launcher.")
+    case .page(.panelHotkeys, _):
+      return .text(Self.panelHotkeysAbout)
     case .page(.aliases, _):
       return .text(Self.aliasAbout)
     case .page:
@@ -148,11 +161,13 @@ final class SettingsCommand: ModeCommand {
         "A keyword that opens a URL with the rest of the query in it, like “gh swift”.")
     case .hotkey(let binding):
       return .text(
-        "\(Self.symbols(binding.keys)) runs “\(binding.target)” from anywhere, as if typed in the launcher."
+        "\(Self.symbols(binding.keys)) runs “\(binding.target)” \(scope), as if typed in the launcher."
       )
     case .addHotkey:
       return .text(
-        "A shortcut that opens an app or runs a command from anywhere, without the launcher.")
+        page == .panelHotkeys
+          ? Self.panelHotkeysAbout
+          : "A shortcut that opens an app or runs a command from anywhere, without the launcher.")
     case .alias(let alias):
       return .text("Typing “\(alias.keyword)” in the launcher puts “\(alias.target)” first.")
     case .addAlias:
@@ -227,7 +242,8 @@ final class SettingsCommand: ModeCommand {
         })
       list.append(
         CommandAction(title: "remove", key: .command("⌫")) { [weak self] in
-          self?.commit { $0.removeEntry("hotkeys", binding.keys) }.map(Action.show) ?? .refresh
+          self.flatMap { s in s.commit { $0.removeEntry(s.hotkeyTable, binding.keys) } }
+            .map(Action.show) ?? .refresh
         })
     case .addHotkey:
       list.append(
@@ -362,7 +378,7 @@ final class SettingsCommand: ModeCommand {
   /// Step one of a hotkey: its keys. `old` is the binding being edited.
   private func keysEditor(_ old: HotkeyBinding?) -> SettingEditor {
     SettingEditor(
-      prompt: "settings › hotkeys › keys ›", placeholder: "press the keys", records: true,
+      prompt: "settings › \(page.title) › keys ›", placeholder: "press the keys", records: true,
       about: "Press the shortcut, with at least one of ⌘ ⌥ ⌃, or type it like ctrl+opt+t. "
         + "Next comes what it runs."
     ) { [weak self] text in
@@ -379,11 +395,23 @@ final class SettingsCommand: ModeCommand {
   /// Step two of a hotkey: the app or command it runs, picked from the matches.
   private func hotkeyTargetEditor(keys: String, old: HotkeyBinding?) -> SettingEditor {
     targetEditor(
-      prompt: "settings › hotkeys › \(Self.symbols(keys)) ›", verb: "run",
+      prompt: "settings › \(page.title) › \(Self.symbols(keys)) ›", verb: "run",
       about: "What the hotkey runs, as typed in the launcher: an app or command by name, "
         + "or a command and its argument, like “gh swift”."
-    ) { name in { $0.setEntry("hotkeys", keys, name, replacing: old?.keys) } }
+    ) { [table = hotkeyTable] name in
+      { $0.setEntry(table, keys, name, replacing: old?.keys) }
+    }
   }
+
+  /// The table this page's hotkeys live in.
+  private var hotkeyTable: String { page == .panelHotkeys ? "panel_hotkeys" : "hotkeys" }
+
+  /// Where this page's hotkeys work, for the descriptions.
+  private var scope: String { page == .panelHotkeys ? "while the panel is open" : "from anywhere" }
+
+  private static let panelHotkeysAbout =
+    "Shortcuts that open an app or run a command only while the lx panel has focus, "
+    + "like ⌘, for settings; other apps keep the keys."
 
   private static let aliasAbout =
     "Short words for an app or command: typing one in the launcher puts what it stands for "
@@ -480,6 +508,7 @@ final class SettingsCommand: ModeCommand {
     let skip = except.flatMap { try? Hotkey.parse($0) }
     var owners = [(config.launcherHotkey, "the launcher hotkey")]
     owners += config.hotkeys.map { ($0.keys, "the hotkey for \($0.target)") }
+    owners += config.panelHotkeys.map { ($0.keys, "the panel hotkey for \($0.target)") }
     return owners.first { keys, _ in
       let other = try? Hotkey.parse(keys)
       return other == hotkey && other != skip

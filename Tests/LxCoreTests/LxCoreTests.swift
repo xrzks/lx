@@ -81,6 +81,22 @@ import Testing
       ])
   }
 
+  @Test func parsesPanelHotkeys() throws {
+    let config = try Config.parse(
+      """
+      [hotkeys]
+      "shift+cmd+v" = "clipboard history"
+
+      [panel_hotkeys]
+      "cmd+," = "lx settings"
+      """)
+    #expect(config.hotkeys == [HotkeyBinding(keys: "shift+cmd+v", target: "clipboard history")])
+    #expect(config.panelHotkeys == [HotkeyBinding(keys: "cmd+,", target: "lx settings")])
+    #expect(throws: ConfigError.syntax(line: 4, "opt+t is already bound as opt+t")) {
+      try Config.parse("[hotkeys]\n\"opt+t\" = \"a\"\n[panel_hotkeys]\n\"opt+t\" = \"b\"")
+    }
+  }
+
   @Test func rejectsBadHotkeys() {
     #expect(throws: ConfigError.syntax(line: 2, "invalid hotkey \"t\"")) {
       try Config.parse("[hotkeys]\nt = \"Ghostty\"")
@@ -595,9 +611,10 @@ import Testing
 }
 
 @Suite struct ConfigFileTests {
-  @Test func starterParsesToDefaultsPlusClipboardHotkey() throws {
+  @Test func starterParsesToDefaultsPlusItsHotkeys() throws {
     var expected = Config()
     expected.hotkeys = [HotkeyBinding(keys: "shift+cmd+v", target: "clipboard history")]
+    expected.panelHotkeys = [HotkeyBinding(keys: "cmd+,", target: "lx settings")]
     #expect(try ConfigFile(ConfigFile.starter).parse() == expected)
     #expect(ConfigFile(ConfigFile.starter).text == ConfigFile.starter)
   }

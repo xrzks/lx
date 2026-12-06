@@ -50,6 +50,9 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// While set, a key pressed with ⌘, ⌥ or ⌃ goes here instead of the field, for recording
   /// a hotkey; true means it was taken.
   var onRecord: ((NSEvent) -> Bool)?
+  /// A key pressed with ⌘, ⌥ or ⌃, for `[panel_hotkeys]`, before the panel's own shortcuts;
+  /// true means it was taken. Recording comes first.
+  var onHotkey: ((NSEvent) -> Bool)?
   /// After the panel hides, however that happened.
   var onDismiss: (() -> Void)?
 
@@ -579,7 +582,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       commandHeld = event.modifierFlags.intersection(Self.chordFlags) == .command
     }
     if event.type == .keyDown, !mods.isDisjoint(with: [.command, .option, .control]),
-      onRecord?(event) == true
+      onRecord?(event) == true || onHotkey?(event) == true
     {
       return
     }

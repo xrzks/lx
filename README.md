@@ -77,7 +77,8 @@ Commands in the launcher:
 - `search the web for [query]`: opens `search_url` with the query.
 - `lx settings`: every setting with its value, see Options.
 - `init config`: writes a starter `config.toml` that binds ⇧⌘V to clipboard
-  history and lists every other option commented out, then opens it. It never
+  history, ⌘, in the panel to settings, and lists every other option commented
+  out, then opens it. It never
   overwrites a file; lx writes none on its own.
 - `kill [name]`: running apps, as in the Force Quit window. ↵ quits the
   selection, ⌘↵ force quits it, and the list stays open for the next one.
@@ -119,11 +120,11 @@ MB or images over 20 MB; rich text or HTML over 1 MB is kept as plain text.
 it does; `/` filters it, ⎋ stops filtering. ↵ toggles a switch or opens an
 editor that checks the new value as you type, and ↵ again saves it; ⎋ goes back.
 For a hotkey, press the keys (lx's own hotkeys pause meanwhile) or type them.
-Quicklinks, hotkeys and aliases each have their own page, where they are added
-in two steps, and the app or command of a hotkey or alias is picked from
-matches. ⌘⌫ resets an option or removes an entry, ⌘O opens the file. Saving
-rewrites only that line, keeping comments, and never writes a file lx can't
-read.
+Quicklinks, hotkeys, panel hotkeys and aliases each have their own page, where
+they are added in two steps, and the app or command of a hotkey or alias is
+picked from matches. ⌘⌫ resets an option or removes an entry, ⌘O opens the file.
+Saving rewrites only that line, keeping comments, and never writes a file lx
+can't read.
 
 Settings live in `~/.config/lx/config.toml` (or `$XDG_CONFIG_HOME/lx`) and
 reload within two seconds of saving. Problems show as the first launcher row.
@@ -137,6 +138,7 @@ reload within two seconds of saving. Problems show as the first launcher row.
 | `search_url`       | DuckDuckGo      | URL for "search the web", `""` turns it off |
 | `[quicklinks]`     | none            | `keyword = "url"` entries, see Examples     |
 | `[hotkeys]`        | none            | `"hotkey" = "app or command"` entries       |
+| `[panel_hotkeys]`  | none            | the same, but only while the panel is open  |
 | `[aliases]`        | none            | `keyword = "app or command"` entries        |
 
 URLs put the query where `{query}` is; `search_url` defaults to
@@ -150,6 +152,11 @@ an app or command by its exact name, or a command followed by its argument. An
 app opens without the panel; a mode like `define` opens the panel in it, and the
 hotkey closes it again; a script runs in the background and the
 panel only opens to show its output or error.
+
+`[panel_hotkeys]` entries work the same, but only while the lx panel has focus,
+so `"cmd+," = "lx settings"` leaves ⌘, to other apps. A mode opened this way
+goes back to where you were on ⎋. They come before the panel's own shortcuts,
+and a key can't be in both tables.
 
 Each `[aliases]` entry is a word that stands for what you would type in the
 launcher: typing it puts that app or command first, so `gt` opens Ghostty. Text
@@ -175,6 +182,9 @@ wiki = "https://en.wikipedia.org/wiki/Special:Search?search={query}"
 "ctrl+opt+d" = "define"
 "ctrl+opt+f" = "find"
 "ctrl+opt+g" = "gh swift"
+
+[panel_hotkeys]
+"cmd+," = "lx settings"
 
 [aliases]
 gt = "Ghostty"
