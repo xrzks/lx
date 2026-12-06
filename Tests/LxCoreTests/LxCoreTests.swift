@@ -256,12 +256,17 @@ import Testing
   @Test func findsBundlesNotInsideThem() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    for dir in ["A.app/Contents/Helper.app", "Utilities/B.app", "x/y/z/Deep.app"] {
+    for dir in [
+      "apps/A.app/Contents/Helper.app", "apps/Utilities/B.app", "apps/x/y/z/Deep.app", "core/C.app",
+    ] {
       try FileManager.default.createDirectory(
         at: root.appendingPathComponent(dir), withIntermediateDirectories: true)
     }
-    let names = AppIndex.scan([root.path]).map(\.name).sorted()
-    #expect(names == ["A", "B"])
+    let bundles = ["core/C.app", "core/Missing.app"].map { root.appendingPathComponent($0).path }
+    let names = AppIndex.scan([root.appendingPathComponent("apps").path], bundles: bundles).map(
+      \.name
+    ).sorted()
+    #expect(names == ["A", "B", "C"])
   }
 }
 

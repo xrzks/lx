@@ -17,12 +17,25 @@ public enum AppIndex {
     FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path,
   ]
 
-  /// Scans `dirs` and their subfolders (not inside bundles) up to `depth` levels.
-  public static func scan(_ dirs: [String] = defaultDirs, depth: Int = 3) -> [AppItem] {
+  /// Single bundles outside those folders, like Finder among CoreServices' helper apps.
+  public static let defaultBundles = ["/System/Library/CoreServices/Finder.app"]
+
+  /// Scans `dirs` and their subfolders (not inside bundles) up to `depth` levels, plus
+  /// each of `bundles` that exists.
+  public static func scan(
+    _ dirs: [String] = defaultDirs, bundles: [String] = defaultBundles, depth: Int = 3
+  ) -> [AppItem] {
+    let fm = FileManager.default
     var seen = Set<String>()
     var apps: [AppItem] = []
+    func add(_ url: URL) {
+      let path = url.resolvingSymlinksInPath().path
+      guard seen.insert(path).inserted else { return }
+      let name = fm.displayName(atPath: url.path)
+      apps.append(
+        AppItem(name: name.hasSuffix(".app") ? String(name.dropLast(4)) : name, path: path))
+    }
     func walk(_ dir: URL, _ level: Int) {
-      let fm = FileManager.default
       guard
         let children = try? fm.contentsOfDirectory(
           at: dir, includingPropertiesForKeys: [.isDirectoryKey])
@@ -30,12 +43,7 @@ public enum AppIndex {
       // Not .skipsHiddenFiles: /Applications/Safari.app is a symlink flagged hidden.
       for url in children where !url.lastPathComponent.hasPrefix(".") {
         if url.pathExtension == "app" {
-          let path = url.resolvingSymlinksInPath().path
-          if seen.insert(path).inserted {
-            let name = fm.displayName(atPath: url.path)
-            apps.append(
-              AppItem(name: name.hasSuffix(".app") ? String(name.dropLast(4)) : name, path: path))
-          }
+          add(url)
         } else if level < depth,
           (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
         {
@@ -44,6 +52,7 @@ public enum AppIndex {
       }
     }
     for dir in dirs { walk(URL(fileURLWithPath: dir), 1) }
+    for bundle in bundles where fm.fileExists(atPath: bundle) { add(URL(fileURLWithPath: bundle)) }
     return apps
   }
 }
