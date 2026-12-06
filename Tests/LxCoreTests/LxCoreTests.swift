@@ -622,3 +622,90 @@ import Testing
     #expect(try Hotkey.parse(Hotkey.parse("ctrl+opt+f12").text) == Hotkey.parse("ctrl+opt+f12"))
   }
 }
+
+@Suite struct SymbolsTests {
+  let sample = [
+    Symbol("🐷", name: "Pig Face", isEmoji: true),
+    Symbol("❤️", name: "red heart", isEmoji: true),
+    Symbol("😀", name: "grinning face", isEmoji: true),
+    Symbol("π", name: "greek small letter pi", isEmoji: false),
+    Symbol("⌘", name: "command key (place of interest sign)", isEmoji: false, keywords: "cmd"),
+  ]
+
+  func search(_ query: String, recent: [String] = []) -> [String] {
+    Symbols.search(query, in: sample, recent: recent).map(\.symbol.value)
+  }
+
+  @Test func matchesWordPrefixesInAnyOrder() {
+    #expect(search("face") == ["🐷", "😀"])
+    #expect(search("FACE gri") == ["😀"])
+    #expect(search("he r") == ["❤️"])
+    #expect(search("face face").isEmpty)
+    #expect(search("ace").isEmpty)
+    #expect(search("grins") == ["😀"])
+    #expect(search("grinxx").isEmpty)
+  }
+
+  @Test func wholeWordsAndFirstWordsWin() {
+    let symbols = [
+      Symbol("🐖", name: "pig", isEmoji: true), Symbol("π", name: "letter pi", isEmoji: false),
+    ]
+    #expect(Symbols.search("pi", in: symbols).map(\.symbol.value) == ["π", "🐖"])
+    let stems = [
+      Symbol("a", name: "piga", isEmoji: true), Symbol("b", name: "pigs", isEmoji: true),
+    ]
+    #expect(Symbols.search("pigs", in: stems).map(\.symbol.value) == ["b", "a"])
+  }
+
+  @Test func recentComeFirst() {
+    #expect(search("", recent: ["π", "🐷"]) == ["π", "🐷", "❤️", "😀", "⌘"])
+    #expect(search("face", recent: ["😀"]) == ["😀", "🐷"])
+  }
+
+  @Test func findsKeywordsSymbolsAndCodePoints() {
+    #expect(search("cmd") == ["⌘"])
+    #expect(search("❤") == ["❤️"])
+    #expect(search("u+03c0") == ["π"])
+    #expect(sample[1].codePoint == "U+2764")
+  }
+
+  @Test func reportsMatchedOffsets() {
+    let found = Symbols.search("let pi", in: sample)
+    #expect(found.first?.matches == [12, 13, 14, 19, 20])
+    #expect(Symbols.search("cmd", in: sample).first?.matches == [])
+  }
+
+  @Test func loadsEmojiThenOtherSymbols() {
+    let all = Symbols.all(appleNames: URL(fileURLWithPath: "/nonexistent"))
+    let emoji = all.prefix { $0.isEmoji }
+    #expect(emoji.contains { $0.value == "😀" && $0.name == "grinning face" })
+    #expect(all.contains { $0.value == "→" && $0.name == "rightwards arrow" })
+    #expect(all.contains { $0.value == "⌘" && $0.name.hasPrefix("command key") })
+    #expect(!all.dropFirst(emoji.count).contains { $0.isEmoji })
+    #expect(Set(all.map(\.value)).count == all.count)
+    // ☀ is an emoji on macOS but has no emoji presentation in Unicode, so it stays a symbol.
+    #expect(!emoji.contains { $0.value == "☀" })
+  }
+
+  @Test func readsAppleNames() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("names.plist")
+    let data = try PropertyListSerialization.data(
+      fromPropertyList: ["☀️": "Sun", "😀": "grinning face"], format: .binary, options: 0)
+    try data.write(to: url)
+    let all = Symbols.all(appleNames: url)
+    #expect(all.prefix(2).map(\.value) == ["☀️", "😀"])
+    #expect(!all.contains { $0.value == "☀" })
+    #expect(all.first?.name == "sun")
+  }
+}
+
+@Suite struct EmojiHistoryTests {
+  @Test func keepsItsOwnTable() throws {
+    let db = try Database(path: ":memory:")
+    let queries = try QueryHistory(db: db)
+    let emoji = try QueryHistory(db: db, table: "emoji")
+    try emoji.record("😀")
+    #expect(try queries.recent().isEmpty)
+    #expect(try emoji.recent() == ["😀"])
+  }
+}

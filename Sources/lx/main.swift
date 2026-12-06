@@ -36,7 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       launcher = LauncherController(
         frecency: try Frecency(db: db), history: try QueryHistory(db: db),
         commands: builtInCommands(
-          clipboard: clipboard, settings: settings, initConfig: initConfig))
+          clipboard: clipboard,
+          emoji: EmojiCommand(history: try QueryHistory(db: db, table: "emoji", limit: 50)),
+          settings: settings, initConfig: initConfig))
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")
       NSApp.terminate(nil)

@@ -1,14 +1,17 @@
 import Foundation
 
-/// Launcher queries the user acted on, newest first, stored in SQLite.
+/// Launcher queries the user acted on, newest first, stored in SQLite. Another `table`
+/// keeps another history the same way, like the emoji picked.
 public final class QueryHistory {
   private let db: Database
   private let limit: Int
+  private let table: String
 
-  public init(db: Database, limit: Int = 100) throws {
+  public init(db: Database, table: String = "queries", limit: Int = 100) throws {
     self.db = db
     self.limit = limit
-    try db.exec("CREATE TABLE IF NOT EXISTS queries (query TEXT PRIMARY KEY, ts REAL NOT NULL)")
+    self.table = table
+    try db.exec("CREATE TABLE IF NOT EXISTS \(table) (query TEXT PRIMARY KEY, ts REAL NOT NULL)")
   }
 
   /// Adds `query`, or moves it to the top when it is already there. Blank queries are skipped.
@@ -16,16 +19,16 @@ public final class QueryHistory {
     let query = query.trimmingCharacters(in: .whitespaces)
     guard !query.isEmpty else { return }
     try db.run(
-      "INSERT INTO queries (query, ts) VALUES (?, ?) ON CONFLICT(query) DO UPDATE SET ts = excluded.ts",
+      "INSERT INTO \(table) (query, ts) VALUES (?, ?) ON CONFLICT(query) DO UPDATE SET ts = excluded.ts",
       [.text(query), .double(date.timeIntervalSince1970)])
     try db.run(
-      "DELETE FROM queries WHERE query NOT IN (SELECT query FROM queries ORDER BY ts DESC LIMIT ?)",
+      "DELETE FROM \(table) WHERE query NOT IN (SELECT query FROM \(table) ORDER BY ts DESC LIMIT ?)",
       [.int(Int64(limit))])
   }
 
   public func recent() throws -> [String] {
     var out: [String] = []
-    try db.run("SELECT query FROM queries ORDER BY ts DESC") { row in
+    try db.run("SELECT query FROM \(table) ORDER BY ts DESC") { row in
       if let query = row.text(0) { out.append(query) }
     }
     return out

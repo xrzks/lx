@@ -1,8 +1,8 @@
 # lx
 
 `lx` is a minimal, local-only launcher for macOS: open apps, find files, run
-your own scripts, open quicklinks, look up words in the system dictionary, and
-search clipboard history.
+your own scripts, open quicklinks, look up words in the system dictionary,
+search clipboard history, and pick emoji and symbols.
 It runs in the background with no Dock or menu bar icon and shows a text-only
 panel set in Iosevka Term.
 
@@ -34,6 +34,9 @@ Shortcuts → Spotlight.
 | /    | clipboard | search; ⎋ or ⌫ on an empty search stops (settings too)      |
 | ⌘R   | find      | show the file in Finder                                     |
 | ⌘L   | find      | copy the file's path                                        |
+| ↵    | emoji     | paste the emoji or symbol into the frontmost app and close  |
+| ⌘↵   | emoji     | copy the emoji or symbol and close                          |
+| ⌘L   | emoji     | copy the symbol's code point, like `U+2318`                 |
 | ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
 | ↑ ↓  | both      | move the selection (scroll the definition when defining)    |
@@ -63,6 +66,11 @@ Commands in the launcher:
 - `clipboard history [query]`: search past clips; the selection previews on
   the right. Pasting asks once for Accessibility permission (System Settings →
   Privacy & Security → Accessibility); until it is granted, ↵ only copies.
+- `emoji [name]`: emoji and symbols (arrows, math, currency, Greek, Mac key
+  symbols like ⌘ and ⌥) whose name has a word starting with each word typed, in
+  any order; recently picked ones come first. Typing the symbol itself or its
+  code point, like `u+2192`, finds it too. Emoji names come from macOS; pasting
+  needs Accessibility permission like clipboard history.
 - `search the web for [query]`: opens `search_url` with the query.
 - `lx settings`: every setting with its value, see Options.
 - `init config`: writes a starter `config.toml` that binds ⇧⌘V to clipboard
@@ -150,6 +158,7 @@ wiki = "https://en.wikipedia.org/wiki/Special:Search?search={query}"
 
 [hotkeys]
 "opt+v" = "clipboard history"
+"ctrl+opt+e" = "emoji"
 "opt+t" = "Ghostty"
 "ctrl+opt+d" = "define"
 "ctrl+opt+f" = "find"
