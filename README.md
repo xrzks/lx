@@ -32,6 +32,7 @@ Shortcuts → Spotlight.
 | ⌘⌫   | clipboard | delete the entry                                            |
 | ⌘R   | find      | show the file in Finder                                     |
 | ⌘L   | find      | copy the file's path                                        |
+| /    | settings  | filter the list; ⎋ or ⌫ on an empty filter stops filtering  |
 | ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
 | ↑ ↓  | both      | move the selection (scroll the definition when defining)    |
@@ -80,7 +81,8 @@ Comments in the first ten lines (`#`, `//` or `--`) can set:
 To add a command, conform to `Command` (or `ModeCommand` for one with its own
 prompt, like `define`) in `Sources/lx/Commands` and list it in
 `builtInCommands`. A mode can show text, a list, or a list with a preview, under
-a prompt or, for a list you browse like settings, a heading, and offer per-row
+a prompt or, for a list you browse like settings, a heading that `/` swaps for
+the query line, and offer per-row
 actions in ⌘K whose ⌘ shortcuts also work from the list, as clipboard history
 does. For a result that appears while searching, like the calculator, conform to
 `Inline` and list it in `builtInInlines`. Extensions never touch the panel: they
@@ -94,13 +96,13 @@ concealed or transient (password managers) are never recorded.
 ## Options
 
 `lx settings` in the launcher lists every option below with its value and what
-it does; type to filter. ↵ toggles a switch or opens an editor that checks the
-new value as you type, and ↵ again saves it; ⎋ goes back. For a hotkey, press
-the keys (lx's own hotkeys pause meanwhile) or type them. Quicklinks and hotkeys
-each have their own page, where they are added in two steps, and a hotkey's app
-or command is picked from matches. ⌘⌫ resets an option or removes a quicklink or
-hotkey, ⌘O opens the file. Saving rewrites only that line, keeping comments, and
-never writes a file lx can't read.
+it does; `/` filters it, ⎋ stops filtering. ↵ toggles a switch or opens an
+editor that checks the new value as you type, and ↵ again saves it; ⎋ goes back.
+For a hotkey, press the keys (lx's own hotkeys pause meanwhile) or type them.
+Quicklinks and hotkeys each have their own page, where they are added in two
+steps, and a hotkey's app or command is picked from matches. ⌘⌫ resets an option
+or removes a quicklink or hotkey, ⌘O opens the file. Saving rewrites only that
+line, keeping comments, and never writes a file lx can't read.
 
 Settings live in `~/.config/lx/config.toml` (or `$XDG_CONFIG_HOME/lx`) and
 reload within two seconds of saving. Problems show as the first launcher row.

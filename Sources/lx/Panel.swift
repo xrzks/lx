@@ -66,10 +66,14 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   private let prompt = NSTextField(labelWithString: "")
   private let field = NSTextField()
-  /// Instead of the query line, for a list you browse: a title, and what you type to filter
-  /// it, dim at the right end. The field stays first responder, invisible.
+  /// Instead of the query line, for a list you browse. The field stays first responder,
+  /// invisible, until `/` brings it back to filter.
   private let headingLabel = NSTextField(labelWithString: "")
-  private let filterLabel = NSTextField(labelWithString: "")
+  /// `/` was pressed under a heading: the query line is back, prompted by the heading.
+  private var searching = false
+  /// The mode's own prompt and placeholder, for when no heading replaces them.
+  private var modePrompt = ""
+  private var modePlaceholder = ""
   private let separator = NSBox()
   private let table = HoverTable()
   private let spinner = NSProgressIndicator()
@@ -189,12 +193,15 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     get { field.stringValue }
     set {
       field.stringValue = newValue
-      filterLabel.stringValue = newValue
+      if heading != nil {
+        searching = !newValue.isEmpty
+        applyHeading()
+      }
     }
   }
 
-  /// Shows `heading`, like "settings › hotkeys", in place of the query line; nil brings the
-  /// query line back. Earlier parts of the path are dim.
+  /// Shows `heading`, like "settings › hotkeys", in place of the query line, until `/` starts
+  /// a search; nil brings the query line back. Earlier parts of the path are dim.
   var heading: String? {
     didSet {
       let parts = heading?.components(separatedBy: " › ") ?? []
@@ -210,20 +217,42 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
             ]))
       }
       headingLabel.attributedStringValue = text
-      headingLabel.isHidden = heading == nil
-      filterLabel.isHidden = heading == nil
-      field.alphaValue = heading == nil ? 1 : 0
-      layoutPanel()
+      searching = false
+      applyHeading()
     }
+  }
+
+  /// The heading while browsing; while searching, the query line prompted by the heading.
+  private func applyHeading() {
+    let browsing = heading != nil && !searching
+    headingLabel.isHidden = !browsing
+    field.alphaValue = browsing ? 0 : 1
+    if let heading, searching {
+      prompt.stringValue = heading + " ›"
+      prompt.isHidden = false
+      field.placeholderString = "filter"
+    } else {
+      prompt.stringValue = modePrompt
+      prompt.isHidden = modePrompt.isEmpty
+      field.placeholderString = modePlaceholder
+    }
+    layoutPanel()
+  }
+
+  /// Back from searching to the heading, with the filter cleared.
+  private func endSearch() {
+    searching = false
+    field.stringValue = ""
+    applyHeading()
+    onQuery?("")
   }
 
   var selectedIndex: Int { table.selectedRow }
 
   func setPrompt(_ text: String, placeholder: String) {
-    prompt.stringValue = text
-    prompt.isHidden = text.isEmpty
-    field.placeholderString = placeholder
-    layoutPanel()
+    modePrompt = text
+    modePlaceholder = placeholder
+    applyHeading()
   }
 
   func setLayout(_ layout: Layout) {
@@ -302,11 +331,6 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
     headingLabel.isHidden = true
     headingLabel.lineBreakMode = .byTruncatingHead
-    filterLabel.isHidden = true
-    filterLabel.font = Self.queryFont
-    filterLabel.textColor = .secondaryLabelColor
-    filterLabel.alignment = .right
-    filterLabel.lineBreakMode = .byTruncatingHead
 
     field.font = Self.queryFont
     field.isBordered = false
@@ -366,7 +390,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     for view in [detailScroll, detailImage, detailMeta] { detailPane.addSubview(view) }
     buildMenu()
     for view in [
-      prompt, field, headingLabel, filterLabel, spinner, separator, listScroll, emptyLabel,
+      prompt, field, headingLabel, spinner, separator, listScroll, emptyLabel,
       detailPane, menuBox,
     ] {
       background.addSubview(view)
@@ -468,13 +492,11 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     spinner.frame = NSRect(
       x: w - pad - spin, y: (lineY + (queryHeight - spin) / 2).rounded(), width: spin, height: spin)
     field.frame = NSRect(x: x, y: textY, width: w - x - pad - spin - 8, height: lineHeight)
-    if heading != nil {
-      let room = w - 2 * pad - spin - 8
+    if !headingLabel.isHidden {
       headingLabel.sizeToFit()
-      let title = min(headingLabel.frame.width + 4, room * 0.7)
-      headingLabel.frame = NSRect(x: pad, y: textY, width: title, height: lineHeight)
-      filterLabel.frame = NSRect(
-        x: pad + title + 12, y: textY, width: room - title - 12, height: lineHeight)
+      headingLabel.frame = NSRect(
+        x: pad, y: textY, width: min(headingLabel.frame.width + 4, w - 2 * pad - spin - 8),
+        height: lineHeight)
     }
     separator.frame = NSRect(x: 0, y: lineY, width: w, height: 1)
     separator.isHidden = collapsed
@@ -584,7 +606,16 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       field.stringValue = field.stringValue.split(whereSeparator: \.isNewline).joined(
         separator: " ")
     }
-    filterLabel.stringValue = field.stringValue
+    // Under a heading, keys do nothing until `/` starts a search.
+    if heading != nil && !searching {
+      let typed = field.stringValue
+      field.stringValue = ""
+      if typed == "/" {
+        searching = true
+        applyHeading()
+      }
+      return
+    }
     onQuery?(field.stringValue)
   }
 
@@ -597,7 +628,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     case #selector(NSResponder.scrollPageDown(_:)), #selector(NSResponder.pageDown(_:)): move(8)
     case #selector(NSResponder.insertNewline(_:)): onSubmit?(selectedIndex)
     case #selector(NSResponder.insertTab(_:)): return onTab?(selectedIndex) ?? false
-    case #selector(NSResponder.cancelOperation(_:)): onCancel?()
+    case #selector(NSResponder.cancelOperation(_:)):
+      if searching { endSearch() } else { onCancel?() }
+    case #selector(NSResponder.deleteBackward(_:)) where searching && field.stringValue.isEmpty:
+      endSearch()
     default: return false
     }
     return true

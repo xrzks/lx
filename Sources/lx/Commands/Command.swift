@@ -108,7 +108,7 @@ protocol ModeCommand: Command {
   /// own hotkeys pause so they can be recorded too.
   var recordsHotkeys: Bool { get }
   /// Shown instead of the prompt and query line, for a list you browse rather than a prompt
-  /// you answer, like "settings". Typing still filters; the text shows dim beside it.
+  /// you answer, like "settings". `/` brings the query line back to filter, ⎋ hides it.
   var heading: String? { get }
   /// Called after typing pauses; superseded calls are cancelled.
   func output(for query: String) async -> Output
