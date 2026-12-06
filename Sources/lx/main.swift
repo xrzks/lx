@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var configTimer: Timer?
   private var settings: SettingsCommand!
   private var initConfig: InitConfigCommand!
+  private let timers = Timers()
+  private var timerMenu: TimerMenu!
   /// A hotkey is being recorded in settings, so lx's own hotkeys stay unregistered.
   private var recording = false
 
@@ -33,12 +35,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       clipboard = ClipboardCommand(store: store)
       settings = SettingsCommand(url: configURL)
       initConfig = InitConfigCommand(url: configURL)
+      let timerCommand = TimerCommand(timers: timers)
+      timerMenu = TimerMenu(timers: timers)
       launcher = LauncherController(
         frecency: try Frecency(db: db), history: try QueryHistory(db: db),
         commands: builtInCommands(
           clipboard: clipboard,
           emoji: EmojiCommand(history: try QueryHistory(db: db, table: "emoji", limit: 50)),
-          settings: settings, initConfig: initConfig))
+          settings: settings, initConfig: initConfig, timer: timerCommand))
+      timerMenu.onTick = { [weak self] in self?.launcher.refresh(timerCommand) }
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")
       NSApp.terminate(nil)
@@ -67,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     applyConfig()
     launcher.forgetMissing()
+    // Timers outlast lx, so one started before a restart still counts down.
+    Task { await timers.reload() }
     let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.checkConfig() }
     RunLoop.main.add(timer, forMode: .common)
     configTimer = timer

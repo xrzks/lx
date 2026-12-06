@@ -3,8 +3,8 @@
 `lx` is a minimal, local-only launcher for macOS: open apps, find files, run
 your own scripts, open quicklinks, look up words in the system dictionary,
 search clipboard history, and pick emoji and symbols.
-It runs in the background with no Dock or menu bar icon and shows a text-only
-panel set in Iosevka Term.
+It runs in the background with no Dock icon, and no menu bar icon unless a
+timer runs, and shows a text-only panel set in Iosevka Term.
 
 ## Install
 
@@ -40,6 +40,7 @@ Shortcuts → Spotlight.
 | ⌘L   | emoji     | copy the symbol's code point, like `U+2318`                 |
 | ↵    | kill      | quit the app, or SIGTERM the process on a port              |
 | ⌘↵   | kill      | force quit the app, or SIGKILL the process on a port        |
+| ⌘⌫   | timer     | cancel the running timer                                    |
 | ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
 | ↑ ↓  | both      | move the selection (scroll the definition when defining)    |
@@ -84,6 +85,12 @@ Commands in the launcher:
   selection, ⌘↵ force quits it, and the list stays open for the next one.
   `kill :3000` (or `kill 3000`) lists your processes listening on that TCP
   port instead; ↵ sends SIGTERM, ⌘↵ SIGKILL.
+- `timer [duration] [label]`: like `timer 10m tea`, ↵ starts it and a
+  notification with a sound comes when the time is up, even if lx has quit
+  meanwhile. Durations look like `90s`, `10m`, `1h30m`, `1h 30` or `10 min`; a
+  bare number is minutes. While timers run, the menu bar counts down to the
+  soonest, and its menu cancels one. `timer` alone lists them ticking down; ⌘⌫
+  cancels one. The first timer asks for notification permission.
 - `quit lx`: quits lx.
 - `<keyword> [query]`: each entry of `[quicklinks]` opens its URL with the
   query, percent-encoded, in place of `{query}`.

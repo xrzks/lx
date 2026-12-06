@@ -65,6 +65,12 @@ final class LauncherController {
   private var detail: ((Int) -> Detail)?
   /// The mode's pending `output`, cancelled by the next edit.
   private var pending: Task<Void, Never>?
+  /// A `.wait` is running; a refresh would cancel it.
+  private var waiting = false
+  /// A `.show` or `.flash` text is up; a refresh would replace it before it was read.
+  private var message = false
+  /// Counts flashes, so only the latest closes the panel.
+  private var flashes = 0
   /// Bumped for each new pending task, so only the latest one clears the spinner.
   private var pendingID = 0
 
@@ -267,7 +273,7 @@ final class LauncherController {
         let next = await work()
         self?.performHidden(next)
       }
-    case .show:
+    case .show, .flash:
       enterSearch()
       perform(action)
       panel.present()
@@ -282,7 +288,7 @@ final class LauncherController {
 
   /// Asks `command` for its output again if it is showing, e.g. after a new clip.
   func refresh(_ command: ModeCommand) {
-    guard panel.isVisible, mode === command else { return }
+    guard panel.isVisible, mode === command, !waiting, !message else { return }
     request(panel.query, from: command, delay: 0, keep: true)
   }
 
@@ -362,6 +368,7 @@ final class LauncherController {
     let previous = restore?.row ?? (keep ? panel.selectedIndex : 0)
     let previousID =
       restore?.id ?? (modeRows.indices.contains(previous) ? modeRows[previous].id : "")
+    message = false
     detail = nil
     modeRows = []
     switch output {
@@ -405,7 +412,7 @@ final class LauncherController {
 
   /// A mode's ⌘ shortcuts act on the selected row.
   private func key(_ event: NSEvent, _ row: Int) -> Bool {
-    guard let mode,
+    guard let mode, !message,
       let action = mode.actions(panel.query, row: row).first(where: {
         $0.key?.matches(event) == true
       })
@@ -458,6 +465,17 @@ final class LauncherController {
     case .show(let text):
       items = []
       show(.text(text))
+      message = true
+    case .flash(let text):
+      items = []
+      show(.rows([PanelRow(title: text)]))
+      message = true
+      flashes += 1
+      let flash = flashes
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+        guard let self, self.flashes == flash, self.message, self.panel.isVisible else { return }
+        self.dismiss()
+      }
     case .wait(let work):
       items = []
       modeRows = []
@@ -465,8 +483,10 @@ final class LauncherController {
       panel.setLayout(.list)
       panel.setRows([])
       panel.collapsed = true
+      waiting = true
       startPending { [weak self] in
         let action = await work()
+        self?.waiting = false
         guard !Task.isCancelled, let self, self.panel.isVisible else { return }
         self.perform(action)
       }
@@ -484,6 +504,7 @@ final class LauncherController {
     parents = []
     mode = nil
     direct = false
+    message = false
     detail = nil
     modeRows = []
     panel.setPrompt("", placeholder: "search apps")
@@ -494,6 +515,7 @@ final class LauncherController {
   }
 
   private func queryChanged(_ query: String) {
+    message = false
     if let mode {
       request(query, from: mode)
       return
@@ -616,6 +638,8 @@ final class LauncherController {
   }
 
   private func submit(_ row: Int) {
+    // A message's rows aren't the mode's, so ↵ would act on what it already did.
+    if message { return }
     if let mode {
       perform(mode.submit(panel.query, row: row))
       return

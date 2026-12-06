@@ -30,6 +30,8 @@ enum Action {
   case refresh
   /// Show the text in the panel; typing goes back to the results.
   case show(String)
+  /// Show the text a moment, then close, e.g. to confirm something done.
+  case flash(String)
   /// Keep the panel while slow work runs, then do what it returns. Closing the panel or
   /// typing drops the result.
   case wait(@MainActor () async -> Action)
@@ -159,11 +161,11 @@ struct InlineResult {
 /// (like clipboard history, which keeps a store) are built by the app and passed in.
 @MainActor func builtInCommands(
   clipboard: ClipboardCommand, emoji: EmojiCommand, settings: SettingsCommand,
-  initConfig: InitConfigCommand
+  initConfig: InitConfigCommand, timer: TimerCommand
 ) -> [Command] {
   [
     DefineCommand(), FindCommand(), clipboard, emoji, settings, initConfig, KillCommand(),
-    QuitCommand(),
+    timer, QuitCommand(),
   ]
 }
 

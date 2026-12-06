@@ -56,6 +56,8 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// After the panel hides, however that happened.
   var onDismiss: (() -> Void)?
 
+  /// Whether any row has an icon; a list with none needs no room for them.
+  private var rowsHaveIcons = false
   /// Leaves room for an icon in front of every row; rows without one stay aligned.
   var showIcons = false {
     didSet {
@@ -267,6 +269,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   func setRows(_ rows: [PanelRow], select: Int = 0) {
     closeMenu()
     self.rows = rows
+    rowsHaveIcons = rows.contains { $0.icon != nil }
     table.reloadData()
     fit()
     let index = rows.isEmpty ? -1 : min(max(select, 0), rows.count - 1)
@@ -812,7 +815,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     } else {
       var shown = rows[row]
       shown.hint = hint(row)
-      cell.show(shown, iconColumn: showIcons)
+      cell.show(shown, iconColumn: showIcons && rowsHaveIcons)
     }
     return cell
   }

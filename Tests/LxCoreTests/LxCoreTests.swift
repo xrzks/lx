@@ -803,3 +803,36 @@ import Testing
     #expect(Ports.parse("").isEmpty)
   }
 }
+
+@Suite struct CountdownTests {
+  @Test func parsesDurationAndLabel() {
+    #expect(Countdown.parse("10m tea") == TimerSpec(seconds: 600, label: "tea"))
+    #expect(Countdown.parse("1h30m") == TimerSpec(seconds: 5400, label: ""))
+    #expect(
+      Countdown.parse("1h 30m  pasta al dente") == TimerSpec(seconds: 5400, label: "pasta al dente")
+    )
+    #expect(Countdown.parse("10 min eggs") == TimerSpec(seconds: 600, label: "eggs"))
+    #expect(Countdown.parse("1.5h") == TimerSpec(seconds: 5400, label: ""))
+    #expect(Countdown.parse("5 eggs") == TimerSpec(seconds: 300, label: "eggs"))
+    #expect(Countdown.parse("1h30") == TimerSpec(seconds: 5400, label: ""))
+    #expect(Countdown.parse("1m 30") == TimerSpec(seconds: 90, label: ""))
+    #expect(Countdown.parse("45S") == TimerSpec(seconds: 45, label: ""))
+  }
+
+  @Test func rejectsMissingDuration() {
+    #expect(Countdown.parse("") == nil)
+    #expect(Countdown.parse("tea") == nil)
+    #expect(Countdown.parse("tea 10m") == nil)
+    #expect(Countdown.parse("0m") == nil)
+    #expect(Countdown.parse("10x") == nil)
+  }
+
+  @Test func formats() {
+    #expect(Countdown.format(5400) == "1h 30m")
+    #expect(Countdown.format(45) == "45s")
+    #expect(Countdown.format(90) == "1m 30s")
+    #expect(Countdown.clock(245) == "4:05")
+    #expect(Countdown.clock(3723) == "1:02:03")
+    #expect(Countdown.clock(-3) == "0:00")
+  }
+}
