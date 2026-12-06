@@ -13,12 +13,12 @@ just install
 ```
 
 This builds a release binary, wraps it in `~/Applications/lx.app` (ad-hoc
-signed) and starts it. Requires Xcode 16 or newer and macOS 14 or newer. To use
+signed) and starts it. Requires Xcode 26 or newer and macOS 14 or newer. To use
 ⌘Space, turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard
 Shortcuts → Spotlight.
 
-The app icon is drawn in `assets/icon.svg`; `just icon` renders it into
-`assets/AppIcon.icns` (needs `resvg`).
+The app icon is an Icon Composer file, `assets/AppIcon.icon`, so it follows the
+system's tinted and clear icon styles.
 
 ## Usage
 
