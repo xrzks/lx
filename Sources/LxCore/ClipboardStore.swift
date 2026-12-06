@@ -188,6 +188,11 @@ public final class ClipboardStore {
     try deleteRows("WHERE id = ?", [.int(id)])
   }
 
+  /// Deletes every unpinned entry.
+  public func clear() throws {
+    try deleteRows("WHERE pinned = 0", [])
+  }
+
   /// Drops the oldest unpinned entries beyond `limit`.
   public func trim() throws {
     try deleteRows(

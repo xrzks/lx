@@ -2,7 +2,8 @@ import AppKit
 import LxCore
 
 /// `clipboard history`: search past clips with a preview beside them. ↵ pastes the
-/// entry into the frontmost app, ⌘↵ only copies it, ⌘P pins or unpins it, ⌘⌫ deletes it.
+/// entry into the frontmost app, ⌘↵ only copies it, ⌘P pins or unpins it, ⌘⌫ deletes it,
+/// ⇧⌘⌫ deletes every unpinned entry.
 final class ClipboardCommand: ModeCommand {
   let id = "clipboard"
   let name = "clipboard history"
@@ -55,6 +56,10 @@ final class ClipboardCommand: ModeCommand {
       },
       CommandAction(title: "delete", key: .command("⌫")) { [weak self] in
         try? self?.store.delete(id: entry.id)
+        return .refresh
+      },
+      CommandAction(title: "clear unpinned", key: .shiftCommand("⌫")) { [weak self] in
+        try? self?.store.clear()
         return .refresh
       },
     ]

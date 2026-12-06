@@ -31,6 +31,7 @@ Shortcuts → Spotlight.
 | ⌘↵   | clipboard | copy the entry to the clipboard and close                   |
 | ⌘P   | clipboard | pin or unpin (pinned entries never age out)                 |
 | ⌘⌫   | clipboard | delete the entry                                            |
+| ⇧⌘⌫  | clipboard | clear history, keeping pinned entries                       |
 | /    | clipboard | search; ⎋ or ⌫ on an empty search stops (settings too)      |
 | ⌘R   | find      | show the file in Finder                                     |
 | ⌘L   | find      | copy the file's path                                        |

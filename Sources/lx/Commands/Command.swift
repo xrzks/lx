@@ -60,18 +60,26 @@ struct CommandAction {
     case enter
     /// ⌘ plus this key, which also runs it straight from the list, e.g. "p", "⌫" or "↵".
     case command(Character)
+    /// ⇧⌘ plus this key, like `command`.
+    case shiftCommand(Character)
 
     var label: String {
       switch self {
       case .enter: "↵"
       case .command(let key): "⌘" + key.uppercased()
+      case .shiftCommand(let key): "⇧⌘" + key.uppercased()
       }
     }
 
     func matches(_ event: NSEvent) -> Bool {
-      guard case .command(let key) = self,
-        event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
-      else { return false }
+      let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+      let key: Character
+      switch self {
+      case .enter: return false
+      case .command(let k) where flags == .command: key = k
+      case .shiftCommand(let k) where flags == [.command, .shift]: key = k
+      default: return false
+      }
       if key == "⌫" { return event.keyCode == 0x33 }
       if key == "↵" { return event.keyCode == 0x24 || event.keyCode == 0x4C }
       return event.charactersIgnoringModifiers?.lowercased() == String(key)

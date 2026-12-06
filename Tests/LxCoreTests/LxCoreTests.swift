@@ -309,6 +309,23 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: url.path))
   }
 
+  @Test func clearKeepsPinnedAndDeletesImages() throws {
+    let (store, dir) = try makeStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let t = Date()
+    var image = NewClip(kind: .image)
+    image.png = Data([0x89, 0x50, 0x4E, 0x47])
+    try store.add(image, at: t)
+    try store.add(text("keep"), at: t + 1)
+    try store.add(text("drop"), at: t + 2)
+    let url = try #require(try store.list().last.flatMap(store.imageURL))
+    let keep = try #require(try store.list().first { $0.text == "keep" })
+    try store.setPinned(id: keep.id, true)
+    try store.clear()
+    #expect(try store.list().map(\.text) == ["keep"])
+    #expect(!FileManager.default.fileExists(atPath: url.path))
+  }
+
   @Test func keepsRichPayload() throws {
     let (store, dir) = try makeStore()
     defer { try? FileManager.default.removeItem(at: dir) }
