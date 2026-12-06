@@ -145,11 +145,11 @@ struct InlineResult {
 }
 
 /// Every command the launcher offers, in addition to apps. Commands that need app state
-/// (like clipboard history, which ⇧⌘V also opens) are built by the app and passed in.
-@MainActor func builtInCommands(clipboard: ClipboardCommand, settings: SettingsCommand)
-  -> [Command]
-{
-  [DefineCommand(), FindCommand(), clipboard, settings, QuitCommand()]
+/// (like clipboard history, which keeps a store) are built by the app and passed in.
+@MainActor func builtInCommands(
+  clipboard: ClipboardCommand, settings: SettingsCommand, initConfig: InitConfigCommand
+) -> [Command] {
+  [DefineCommand(), FindCommand(), clipboard, settings, initConfig, QuitCommand()]
 }
 
 /// Every inline the launcher asks, in order; the first match wins.

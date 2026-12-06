@@ -397,10 +397,7 @@ final class SettingsCommand: ModeCommand {
   private func owner(of hotkey: Hotkey, except: String?) -> String? {
     guard let config = try? ConfigFile.load(from: url).parse() else { return nil }
     let skip = except.flatMap { try? Hotkey.parse($0) }
-    var owners = [
-      (config.launcherHotkey, "the launcher hotkey"),
-      (config.clipboardHotkey, "the clipboard hotkey"),
-    ]
+    var owners = [(config.launcherHotkey, "the launcher hotkey")]
     owners += config.hotkeys.map { ($0.keys, "the hotkey for \($0.target)") }
     return owners.first { keys, _ in
       let other = try? Hotkey.parse(keys)
@@ -443,6 +440,11 @@ final class SettingsCommand: ModeCommand {
     if !FileManager.default.fileExists(atPath: url.path) {
       try? ConfigFile("").save(to: url)
     }
+    return Self.open(url)
+  }
+
+  /// Opens the config file in the app for `.toml`, else TextEdit.
+  static func open(_ url: URL) -> Action {
     if NSWorkspace.shared.urlForApplication(toOpen: url) == nil {
       NSWorkspace.shared.open(
         [url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"),
@@ -500,9 +502,6 @@ private struct Setting {
     Setting(
       key: "launcher_hotkey", title: "launcher hotkey", kind: .hotkey(\.launcherHotkey),
       about: "Opens and closes the launcher from anywhere."),
-    Setting(
-      key: "clipboard_hotkey", title: "clipboard hotkey", kind: .hotkey(\.clipboardHotkey),
-      about: "Opens clipboard history from anywhere."),
     Setting(
       key: "icons", title: "show icons", kind: .toggle(\.icons),
       about: "Shows app and command icons in front of each row."),

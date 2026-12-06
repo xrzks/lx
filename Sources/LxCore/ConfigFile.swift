@@ -17,6 +17,25 @@ public struct ConfigFile: Equatable, Sendable {
 
   public var text: String { lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n" }
 
+  /// What `init config` writes: the clipboard hotkey, and every other option commented out
+  /// at its default.
+  public static let starter = """
+    # lx settings. Changes apply within two seconds of saving.
+
+    # launcher_hotkey = "cmd+space"
+    # history_size = 200
+    # launch_at_login = true
+    # icons = true
+    # search_url = "https://duckduckgo.com/?q={query}"
+
+    [quicklinks]
+    # gh = "https://github.com/search?q={query}"
+
+    [hotkeys]
+    "shift+cmd+v" = "clipboard history"
+
+    """
+
   /// The config this text describes.
   public func parse() throws -> Config { try Config.parse(text) }
 

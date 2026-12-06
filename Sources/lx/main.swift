@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var configStamp: Date?
   private var configTimer: Timer?
   private var settings: SettingsCommand!
+  private var initConfig: InitConfigCommand!
   /// A hotkey is being recorded in settings, so lx's own hotkeys stay unregistered.
   private var recording = false
 
@@ -31,9 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         db: db, imageDir: support.appendingPathComponent("images"), limit: 200)
       clipboard = ClipboardCommand(store: store)
       settings = SettingsCommand(url: configURL)
+      initConfig = InitConfigCommand(url: configURL)
       launcher = LauncherController(
         frecency: try Frecency(db: db), history: try QueryHistory(db: db),
-        commands: builtInCommands(clipboard: clipboard, settings: settings))
+        commands: builtInCommands(
+          clipboard: clipboard, settings: settings, initConfig: initConfig))
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")
       NSApp.terminate(nil)
@@ -53,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     settings.launcher = launcher
     settings.onSave = { [weak self] in self?.applyConfig() }
+    initConfig.onSave = { [weak self] in self?.applyConfig() }
     launcher.onRecording = { [weak self] recording in
       guard let self else { return }
       self.recording = recording
@@ -97,14 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     guard !recording else { return }
     hotkeys.unregisterAll()
     var bindings: [(String, String, () -> Void)] = [
-      ("launcher_hotkey", config.launcherHotkey, { [weak self] in self?.launcher.toggle() }),
-      (
-        "clipboard_hotkey", config.clipboardHotkey,
-        { [weak self] in
-          guard let self else { return }
-          self.launcher.open(self.clipboard)
-        }
-      ),
+      ("launcher_hotkey", config.launcherHotkey, { [weak self] in self?.launcher.toggle() })
     ]
     for binding in config.hotkeys {
       let target = binding.target

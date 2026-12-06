@@ -13,13 +13,11 @@ import Testing
       """
       # lx
       launcher_hotkey = "opt+space"  # trailing comment
-      clipboard_hotkey = "ctrl+#"
       history_size = 50
       launch_at_login = false
       icons = false
       """)
     #expect(config.launcherHotkey == "opt+space")
-    #expect(config.clipboardHotkey == "ctrl+#")
     #expect(config.historySize == 50)
     #expect(config.launchAtLogin == false)
     #expect(config.icons == false)
@@ -519,6 +517,13 @@ import Testing
 }
 
 @Suite struct ConfigFileTests {
+  @Test func starterParsesToDefaultsPlusClipboardHotkey() throws {
+    var expected = Config()
+    expected.hotkeys = [HotkeyBinding(keys: "shift+cmd+v", target: "clipboard history")]
+    #expect(try ConfigFile(ConfigFile.starter).parse() == expected)
+    #expect(ConfigFile(ConfigFile.starter).text == ConfigFile.starter)
+  }
+
   let sample = """
     # my lx
     launcher_hotkey = "opt+space"  # mine

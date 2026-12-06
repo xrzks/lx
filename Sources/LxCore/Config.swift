@@ -3,7 +3,6 @@ import Foundation
 /// User settings read from `config.toml`.
 public struct Config: Equatable, Sendable {
   public var launcherHotkey = "cmd+space"
-  public var clipboardHotkey = "shift+cmd+v"
   public var historySize = 200
   public var launchAtLogin = true
   public var icons = true
@@ -93,7 +92,6 @@ public struct Config: Equatable, Sendable {
       }
       switch key {
       case "launcher_hotkey": config.launcherHotkey = try string(value, key, lineNo)
-      case "clipboard_hotkey": config.clipboardHotkey = try string(value, key, lineNo)
       case "history_size":
         guard let n = Int(value), n > 0 else {
           throw ConfigError.syntax(line: lineNo, "history_size must be a positive integer")

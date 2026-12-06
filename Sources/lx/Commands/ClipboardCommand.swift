@@ -1,7 +1,7 @@
 import AppKit
 import LxCore
 
-/// `clipboard history`, also on ⇧⌘V: search past clips with a preview beside them. ↵ copies
+/// `clipboard history`: search past clips with a preview beside them. ↵ copies
 /// the entry back, ⌘P pins or unpins it, ⌘⌫ deletes it.
 final class ClipboardCommand: ModeCommand {
   let id = "clipboard"

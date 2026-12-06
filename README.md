@@ -25,7 +25,7 @@ Shortcuts → Spotlight.
 | ↵    | launcher  | open the app or run the command                             |
 | ⇥    | launcher  | on a mode command (`define`, `find`), enter it              |
 | ⎋    | launcher  | go back a step (an editor, a mode), then close              |
-| ⇧⌘V  | clipboard | open clipboard history; the selection previews on the right |
+| ⇧⌘V  | clipboard | open clipboard history (once bound, see `init config`)      |
 | ⎋    | clipboard | stop searching, then close                                  |
 | ↵    | clipboard | copy the entry back to the clipboard and close              |
 | ⌘P   | clipboard | pin or unpin (pinned entries never age out)                 |
@@ -59,9 +59,13 @@ Commands in the launcher:
   enabled in Dictionary.app, updating as you type.
 - `find [name]`: files and folders whose name contains every word, from
   Spotlight, up to 50 with those in your home folder first. ↵ opens one.
-- `clipboard history [query]`: the same as ⇧⌘V, but ⎋ goes back to search.
+- `clipboard history [query]`: search past clips; the selection previews on
+  the right.
 - `search the web for [query]`: opens `search_url` with the query.
 - `lx settings`: every setting with its value, see Options.
+- `init config`: writes a starter `config.toml` that binds ⇧⌘V to clipboard
+  history and lists every other option commented out, then opens it. It never
+  overwrites a file; lx writes none on its own.
 - `quit lx`: quits lx.
 - `<keyword> [query]`: each entry of `[quicklinks]` opens its URL with the
   query, percent-encoded, in place of `{query}`.
@@ -110,7 +114,6 @@ reload within two seconds of saving. Problems show as the first launcher row.
 | Key                | Default         | Description                                 |
 | ------------------ | --------------- | ------------------------------------------- |
 | `launcher_hotkey`  | `"cmd+space"`   | hotkey for the launcher                     |
-| `clipboard_hotkey` | `"shift+cmd+v"` | hotkey for clipboard history                |
 | `history_size`     | `200`           | unpinned clipboard entries to keep          |
 | `launch_at_login`  | `true`          | start lx when you log in                    |
 | `icons`            | `true`          | show app icons in the launcher              |
@@ -127,14 +130,13 @@ Hotkeys combine `cmd`, `shift`, `opt` and `ctrl` with a letter, digit, `space`,
 Each `[hotkeys]` entry runs what you would type in the launcher, from anywhere:
 an app or command by its exact name, or a command followed by its argument. An
 app opens without the panel; a mode like `define` opens the panel in it, and the
-hotkey closes it again, as ⇧⌘V does; a script runs in the background and the
+hotkey closes it again; a script runs in the background and the
 panel only opens to show its output or error.
 
 ## Examples
 
 ```toml
 launcher_hotkey = "opt+space"
-clipboard_hotkey = "opt+v"
 history_size = 500
 icons = false
 search_url = "https://www.google.com/search?q={query}"
@@ -144,6 +146,7 @@ gh = "https://github.com/search?q={query}"
 wiki = "https://en.wikipedia.org/wiki/Special:Search?search={query}"
 
 [hotkeys]
+"opt+v" = "clipboard history"
 "opt+t" = "Ghostty"
 "ctrl+opt+d" = "define"
 "ctrl+opt+f" = "find"
