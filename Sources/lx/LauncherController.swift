@@ -604,12 +604,12 @@ final class LauncherController {
     return (command, argument.trimmingCharacters(in: .whitespaces))
   }
 
-  /// `define query`, `find query` …: every mode not already listed, run on the query.
+  /// `define query`, `find query` …: every fallback mode not already listed, run on the query.
   private func fallbacks(_ query: String, listed: [Item]) -> [Item] {
     let text = query.trimmingCharacters(in: .whitespaces)
     let shown = Set(listed.map(\.key))
     return allCommands.compactMap { $0 as? ModeCommand }
-      .filter { !shown.contains("cmd:\($0.id)") }
+      .filter { $0.fallback && !shown.contains("cmd:\($0.id)") }
       .map { .command($0, argument: text) }
   }
 

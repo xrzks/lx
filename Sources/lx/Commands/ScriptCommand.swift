@@ -46,6 +46,7 @@ final class ScriptListCommand: ModeCommand {
   let hint = "script"
   let prompt: String
   let placeholder = ""
+  let fallback = true
   private(set) lazy var icon: NSImage? = Icon.symbol("terminal")
   private let path: String
   private var lines: [String] = []

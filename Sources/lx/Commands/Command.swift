@@ -123,6 +123,8 @@ protocol ModeCommand: Command {
   /// Shown instead of the prompt and query line, for a list you browse rather than a prompt
   /// you answer, like "settings". `/` brings the query line back to filter, ⎋ hides it.
   var heading: String? { get }
+  /// Whether it gets a row running the query when nothing else matches, like `define …`.
+  var fallback: Bool { get }
   /// Called after typing pauses; superseded calls are cancelled.
   func output(for query: String) async -> Output
   /// ↵ inside the mode; `row` is the selected row.
@@ -140,6 +142,7 @@ extension ModeCommand {
   var takesArgument: Bool { true }
   var recordsHotkeys: Bool { false }
   var heading: String? { nil }
+  var fallback: Bool { false }
   func run(_ argument: String) -> Action { .enter(self, query: argument) }
   func submit(_ query: String, row: Int) -> Action { .stay }
   func actions(_ query: String, row: Int) -> [CommandAction] { [] }

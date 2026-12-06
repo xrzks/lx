@@ -9,6 +9,7 @@ final class DefineCommand: ModeCommand {
   let name = "define"
   let prompt = "define ›"
   let placeholder = "word"
+  let fallback = true
   private(set) lazy var icon: NSImage? = Icon.app("/System/Applications/Dictionary.app")
 
   func output(for query: String) async -> Output {

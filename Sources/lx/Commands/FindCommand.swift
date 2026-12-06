@@ -9,6 +9,7 @@ final class FindCommand: ModeCommand {
   let name = "find"
   let prompt = "find ›"
   let placeholder = "file or folder name"
+  let fallback = true
   private(set) lazy var icon: NSImage? = Icon.symbol("doc.text.magnifyingglass")
   private let home = FileManager.default.homeDirectoryForCurrentUser.path
   private var paths: [String] = []
