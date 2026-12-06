@@ -1,8 +1,8 @@
 import AppKit
 import LxCore
 
-/// `clipboard history`: search past clips with a preview beside them. ↵ copies
-/// the entry back, ⌘P pins or unpins it, ⌘⌫ deletes it.
+/// `clipboard history`: search past clips with a preview beside them. ↵ pastes the
+/// entry into the frontmost app, ⌘↵ only copies it, ⌘P pins or unpins it, ⌘⌫ deletes it.
 final class ClipboardCommand: ModeCommand {
   let id = "clipboard"
   let name = "clipboard history"
@@ -36,14 +36,18 @@ final class ClipboardCommand: ModeCommand {
 
   func submit(_ query: String, row: Int) -> Action {
     guard let entry = entry(row) else { return .stay }
-    return .copyObjects(ClipboardWatcher.objects(entry, store: store))
+    return .paste(ClipboardWatcher.objects(entry, store: store))
   }
 
   func actions(_ query: String, row: Int) -> [CommandAction] {
     guard let entry = entry(row) else { return [] }
     return [
-      CommandAction(title: "copy", key: .enter) { [weak self] in
+      CommandAction(title: "paste", key: .enter) { [weak self] in
         self?.submit(query, row: row) ?? .stay
+      },
+      CommandAction(title: "copy", key: .command("↵")) { [weak self] in
+        guard let self else { return .stay }
+        return .copyObjects(ClipboardWatcher.objects(entry, store: self.store))
       },
       CommandAction(title: entry.pinned ? "unpin" : "pin", key: .command("p")) { [weak self] in
         try? self?.store.setPinned(id: entry.id, !entry.pinned)

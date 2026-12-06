@@ -231,7 +231,7 @@ final class LauncherController {
       open(command, query: query)
     case .stay, .refresh, .back:
       break
-    case .close, .copy, .copyObjects, .open, .reveal:
+    case .close, .copy, .copyObjects, .paste, .open, .reveal:
       perform(action)
     }
   }
@@ -392,6 +392,12 @@ final class LauncherController {
         NSPasteboard.general.writeObjects(objects)
       }
       dismiss()
+    case .paste(let objects):
+      guard !objects.isEmpty else { return dismiss() }
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.writeObjects(objects)
+      dismiss()
+      Paster.paste()
     case .open(let url):
       NSWorkspace.shared.open(url)
       dismiss()

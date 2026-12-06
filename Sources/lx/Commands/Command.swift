@@ -13,6 +13,8 @@ enum Action {
   case copy(String)
   /// Put these objects (rich text, images, file URLs) on the clipboard and close.
   case copyObjects([NSPasteboardWriting])
+  /// Put these objects on the clipboard, close, and paste them into the frontmost app.
+  case paste([NSPasteboardWriting])
   /// Open a file, app or URL and close.
   case open(URL)
   /// Show the file in Finder and close.
@@ -56,7 +58,7 @@ struct CommandAction {
   enum Key {
     /// Shown as ↵; the list's ↵ goes to `submit`, so list it first when it does the same.
     case enter
-    /// ⌘ plus this key, which also runs it straight from the list, e.g. "p" or "⌫".
+    /// ⌘ plus this key, which also runs it straight from the list, e.g. "p", "⌫" or "↵".
     case command(Character)
 
     var label: String {
@@ -71,6 +73,7 @@ struct CommandAction {
         event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
       else { return false }
       if key == "⌫" { return event.keyCode == 0x33 }
+      if key == "↵" { return event.keyCode == 0x24 || event.keyCode == 0x4C }
       return event.charactersIgnoringModifiers?.lowercased() == String(key)
     }
   }

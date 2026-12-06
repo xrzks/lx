@@ -27,7 +27,8 @@ Shortcuts → Spotlight.
 | ⎋    | launcher  | go back a step (an editor, a mode), then close              |
 | ⇧⌘V  | clipboard | open clipboard history (once bound, see `init config`)      |
 | ⎋    | clipboard | stop searching, then close                                  |
-| ↵    | clipboard | copy the entry back to the clipboard and close              |
+| ↵    | clipboard | paste the entry into the frontmost app and close            |
+| ⌘↵   | clipboard | copy the entry to the clipboard and close                   |
 | ⌘P   | clipboard | pin or unpin (pinned entries never age out)                 |
 | ⌘⌫   | clipboard | delete the entry                                            |
 | /    | clipboard | search; ⎋ or ⌫ on an empty search stops (settings too)      |
@@ -60,7 +61,8 @@ Commands in the launcher:
 - `find [name]`: files and folders whose name contains every word, from
   Spotlight, up to 50 with those in your home folder first. ↵ opens one.
 - `clipboard history [query]`: search past clips; the selection previews on
-  the right.
+  the right. Pasting asks once for Accessibility permission (System Settings →
+  Privacy & Security → Accessibility); until it is granted, ↵ only copies.
 - `search the web for [query]`: opens `search_url` with the query.
 - `lx settings`: every setting with its value, see Options.
 - `init config`: writes a starter `config.toml` that binds ⇧⌘V to clipboard
