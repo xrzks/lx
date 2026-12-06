@@ -55,7 +55,13 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
 
   /// Leaves room for an icon in front of every row; rows without one stay aligned.
   var showIcons = false {
-    didSet { table.reloadData() }
+    didSet {
+      guard showIcons != oldValue else { return }
+      // reloadData drops the selection; keep it, or a refresh jumps back to the top.
+      let row = table.selectedRow
+      table.reloadData()
+      if rows.indices.contains(row) { table.selectRowIndexes([row], byExtendingSelection: false) }
+    }
   }
 
   private let prompt = NSTextField(labelWithString: "")

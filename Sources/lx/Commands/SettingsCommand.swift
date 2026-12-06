@@ -86,33 +86,26 @@ final class SettingsCommand: ModeCommand {
 
   private func detail(_ row: Int) -> Detail {
     guard shown.indices.contains(row) else { return .text("") }
-    let keys = actions("", row: row).compactMap { action in
-      action.key.map { "\($0.label) \(action.title)" }
-    }
-    let meta = keys.joined(separator: " · ")
     switch shown[row] {
-    case .problem(let text): return .text(text, meta: "⌘O open config.toml")
-    case .setting(let setting, _): return .text(setting.about, meta: meta)
+    case .problem(let text): return .text(text)
+    case .setting(let setting, _): return .text(setting.about)
     case .quicklink(let link):
       return .text(
-        "Typing “\(link.keyword) something” opens\n\n\(link.url)\n\nwith the query in place of {query}.",
-        meta: meta)
+        "Typing “\(link.keyword) something” opens\n\n\(link.url)\n\nwith the query in place of {query}."
+      )
     case .addQuicklink:
       return .text(
-        "A keyword that opens a URL with the rest of the query in it, like “gh swift”.",
-        meta: meta)
+        "A keyword that opens a URL with the rest of the query in it, like “gh swift”.")
     case .hotkey(let binding):
       return .text(
-        "\(Self.symbols(binding.keys)) runs “\(binding.target)” from anywhere, as if typed in the launcher.",
-        meta: meta)
+        "\(Self.symbols(binding.keys)) runs “\(binding.target)” from anywhere, as if typed in the launcher."
+      )
     case .addHotkey:
       return .text(
-        "A shortcut that opens an app or runs a command from anywhere, without the launcher.",
-        meta: meta)
+        "A shortcut that opens an app or runs a command from anywhere, without the launcher.")
     case .openFile:
       return .text(
-        "\(url.path)\n\nChanges made in the file apply within two seconds of saving.",
-        meta: meta)
+        "\(url.path)\n\nChanges made in the file apply within two seconds of saving.")
     }
   }
 
@@ -511,7 +504,7 @@ final class SettingEditor: ModeCommand {
 
   func output(for query: String) async -> Output {
     shown = check(query)
-    return .list(shown.map(\.row)) { [about] _ in .text(about, meta: "↵ save · ⎋ back") }
+    return .list(shown.map(\.row)) { [about] _ in .text(about) }
   }
 
   func submit(_ query: String, row: Int) -> Action {
