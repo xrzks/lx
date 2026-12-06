@@ -12,6 +12,8 @@ public struct Config: Equatable, Sendable {
   public var quicklinks: [Quicklink] = []
   /// The `[hotkeys]` table, in file order.
   public var hotkeys: [HotkeyBinding] = []
+  /// The `[aliases]` table, in file order.
+  public var aliases: [Alias] = []
 
   public init() {}
 
@@ -32,7 +34,8 @@ public struct Config: Equatable, Sendable {
   }
 
   /// Parses the TOML subset lx uses: `key = "string" | integer | bool`, `#` comments, a
-  /// `[quicklinks]` table of `keyword = "url"` and a `[hotkeys]` table of `"keys" = "target"`.
+  /// `[quicklinks]` table of `keyword = "url"`, a `[hotkeys]` table of `"keys" = "target"` and
+  /// an `[aliases]` table of `keyword = "target"`.
   public static func parse(_ text: String) throws -> Config {
     var config = Config()
     var table: String?
@@ -44,7 +47,7 @@ public struct Config: Equatable, Sendable {
       let lineNo = index + 1
       if line.hasPrefix("[") {
         let name = line.trimmingCharacters(in: CharacterSet(charactersIn: "[] "))
-        guard line.hasSuffix("]"), ["quicklinks", "hotkeys"].contains(name) else {
+        guard line.hasSuffix("]"), ["quicklinks", "hotkeys", "aliases"].contains(name) else {
           throw ConfigError.syntax(line: lineNo, "unknown table \(line)")
         }
         guard seenTables.insert(name).inserted else {
@@ -83,11 +86,33 @@ public struct Config: Equatable, Sendable {
         guard !config.quicklinks.contains(where: { $0.keyword == keyword }) else {
           throw ConfigError.syntax(line: lineNo, "duplicate quicklink \(keyword)")
         }
+        if config.aliases.contains(where: { $0.keyword.lowercased() == keyword.lowercased() }) {
+          throw ConfigError.syntax(line: lineNo, "\(keyword) is already an alias")
+        }
         let link = Quicklink(keyword: keyword, url: try string(value, keyword, lineNo))
         guard link.url(for: "") != nil else {
           throw ConfigError.syntax(line: lineNo, "quicklink \(keyword) is not a url")
         }
         config.quicklinks.append(link)
+        continue
+      }
+      if table == "aliases" {
+        let keyword = unquote(key)
+        guard !keyword.isEmpty, !keyword.contains(" ") else {
+          throw ConfigError.syntax(line: lineNo, "alias must be one word")
+        }
+        let lower = keyword.lowercased()
+        guard !config.aliases.contains(where: { $0.keyword.lowercased() == lower }) else {
+          throw ConfigError.syntax(line: lineNo, "duplicate alias \(keyword)")
+        }
+        if config.quicklinks.contains(where: { $0.keyword.lowercased() == lower }) {
+          throw ConfigError.syntax(line: lineNo, "\(keyword) is already a quicklink")
+        }
+        let target = try string(value, keyword, lineNo).trimmingCharacters(in: .whitespaces)
+        guard !target.isEmpty else {
+          throw ConfigError.syntax(line: lineNo, "alias \(keyword) needs an app or command")
+        }
+        config.aliases.append(Alias(keyword: keyword, target: target))
         continue
       }
       switch key {
@@ -140,6 +165,30 @@ public struct Config: Equatable, Sendable {
       if ch == "#" && !quoted { return String(line[..<i]) }
     }
     return line
+  }
+}
+
+/// An `[aliases]` entry: typing `keyword` in the launcher means `target`, an app or command
+/// as typed there, like `gh` for Ghostty; text after the keyword follows the target.
+public struct Alias: Equatable, Sendable {
+  public var keyword: String
+  public var target: String
+
+  public init(keyword: String, target: String) {
+    self.keyword = keyword
+    self.target = target
+  }
+
+  /// `query` with a leading alias keyword replaced by its target: `gh` → `Ghostty`,
+  /// `d word` → `define word`. nil when the first word is no alias.
+  public static func expand(_ query: String, _ aliases: [Alias]) -> String? {
+    let text = query.trimmingCharacters(in: .whitespaces)
+    let word = text.prefix { $0 != " " }
+    guard !word.isEmpty,
+      let alias = aliases.first(where: { $0.keyword.lowercased() == word.lowercased() })
+    else { return nil }
+    let rest = text.dropFirst(word.count).trimmingCharacters(in: .whitespaces)
+    return rest.isEmpty ? alias.target : "\(alias.target) \(rest)"
   }
 }
 

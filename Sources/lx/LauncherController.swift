@@ -74,6 +74,8 @@ final class LauncherController {
   var notice: String?
   /// From the config's `[quicklinks]`.
   var quicklinks: [Command] = []
+  /// From the config's `[aliases]`.
+  var aliases: [Alias] = []
   /// The config's `search_url`; empty means no "search the web" row or command.
   var searchURL = "" {
     didSet { webCommand = searchURL.isEmpty ? nil : WebSearchCommand(template: searchURL) }
@@ -183,8 +185,11 @@ final class LauncherController {
 
   // MARK: - Hotkeys
 
-  /// Whether `target`, as typed in the launcher, names an app or command.
-  func canRun(_ target: String) -> Bool { resolve(target) != nil }
+  /// Whether `target`, as typed in the launcher, names an app or command; `aliased: false`
+  /// leaves aliases out, as an alias's own target does.
+  func canRun(_ target: String, aliased: Bool = true) -> Bool {
+    resolve(target, aliased: aliased) != nil
+  }
 
   /// Runs `target` from a `[hotkeys]` entry: opens an app, enters a mode like `open` does,
   /// or runs a command, showing the panel only for output. False when nothing has the name.
@@ -200,9 +205,15 @@ final class LauncherController {
     return true
   }
 
-  /// An app or command named exactly `target` (commands first), else a command that takes
-  /// the rest as its argument, like `gh swift`.
-  private func resolve(_ target: String) -> Item? {
+  /// What an alias starting `target` stands for, else an app or command named exactly
+  /// `target` (commands first), else a command that takes the rest as its argument, like
+  /// `gh swift`.
+  private func resolve(_ target: String, aliased: Bool = true) -> Item? {
+    if aliased, let expanded = Alias.expand(target, aliases),
+      let item = resolve(expanded, aliased: false)
+    {
+      return item
+    }
     let lower = target.trimmingCharacters(in: .whitespaces).lowercased()
     if let command = allCommands.first(where: { $0.name.lowercased() == lower }) {
       return .command(command, argument: "")
@@ -466,6 +477,9 @@ final class LauncherController {
     let lower = query.trimmingCharacters(in: .whitespaces).lowercased()
     if lower.isEmpty {
       items = []
+    } else if let alias = Alias.expand(query, aliases).flatMap({ resolve($0, aliased: false) }) {
+      // An alias puts what it stands for first, like Ghostty for `gh`.
+      items = [alias] + rank(allItems, query).filter { $0.key != alias.key }
     } else if let (command, argument) = commandWithArgument(query) {
       // Apps and commands named like the whole query, like Find My for `find my`, go first.
       let named = allItems.filter { $0.name.lowercased().hasPrefix(query.lowercased()) }

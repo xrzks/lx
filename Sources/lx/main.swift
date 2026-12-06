@@ -96,6 +96,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     launcher.icons = config.icons
     launcher.quicklinks = config.quicklinks.map(QuicklinkCommand.init)
     launcher.searchURL = config.searchURL
+    launcher.aliases = config.aliases
+    for alias in config.aliases where !launcher.canRun(alias.target, aliased: false) {
+      problems.append("alias \(alias.keyword): no app or command named \(alias.target)")
+    }
     store.limit = config.historySize
     try? store.trim()
 

@@ -2,11 +2,11 @@ import AppKit
 import LxCore
 
 /// `lx settings`: every setting with its value and what it does. ↵ toggles a switch or
-/// opens an editor that checks the new value as you type; ⌘⌫ resets a setting. Quicklinks
-/// and hotkeys each have their own page, where ⌘⌫ removes one. Saving rewrites only that
+/// opens an editor that checks the new value as you type; ⌘⌫ resets a setting. Quicklinks,
+/// hotkeys and aliases each have their own page, where ⌘⌫ removes one. Saving rewrites only that
 /// line of `config.toml`.
 final class SettingsCommand: ModeCommand {
-  enum Page { case main, quicklinks, hotkeys }
+  enum Page { case main, quicklinks, hotkeys, aliases }
 
   let id: String
   let name: String
@@ -33,6 +33,7 @@ final class SettingsCommand: ModeCommand {
     case .quicklinks:
       (id, name, heading) = ("settings-quicklinks", "quicklinks", "settings › quicklinks")
     case .hotkeys: (id, name, heading) = ("settings-hotkeys", "hotkeys", "settings › hotkeys")
+    case .aliases: (id, name, heading) = ("settings-aliases", "aliases", "settings › aliases")
     }
   }
 
@@ -54,6 +55,8 @@ final class SettingsCommand: ModeCommand {
     case addQuicklink
     case hotkey(HotkeyBinding)
     case addHotkey
+    case alias(Alias)
+    case addAlias
     case openFile
   }
 
@@ -72,11 +75,14 @@ final class SettingsCommand: ModeCommand {
       entries += Setting.all.map { .setting($0, config) }
       entries.append(.page(.quicklinks, count: config.quicklinks.count))
       entries.append(.page(.hotkeys, count: config.hotkeys.count))
+      entries.append(.page(.aliases, count: config.aliases.count))
       entries.append(.openFile)
     case .quicklinks:
       entries += [.addQuicklink] + config.quicklinks.map(Entry.quicklink)
     case .hotkeys:
       entries += [.addHotkey] + config.hotkeys.map(Entry.hotkey)
+    case .aliases:
+      entries += [.addAlias] + config.aliases.map(Entry.alias)
     }
 
     let text = query.trimmingCharacters(in: .whitespaces)
@@ -102,9 +108,7 @@ final class SettingsCommand: ModeCommand {
     case .setting(let setting, let config):
       PanelRow(title: setting.title, hint: setting.shown(config), id: setting.key)
     case .page(let page, let count):
-      PanelRow(
-        title: page == .hotkeys ? "hotkeys" : "quicklinks", hint: count == 0 ? "none" : "\(count)",
-        id: "page:\(page)")
+      PanelRow(title: "\(page)", hint: count == 0 ? "none" : "\(count)", id: "page:\(page)")
     case .quicklink(let link):
       PanelRow(
         title: link.keyword, hint: link.url(for: "")?.host() ?? "",
@@ -115,6 +119,9 @@ final class SettingsCommand: ModeCommand {
         title: "run \(binding.target)", hint: Self.symbols(binding.keys),
         id: "hotkey:\(binding.keys)")
     case .addHotkey: PanelRow(title: "add hotkey", hint: "+", id: "add-hotkey")
+    case .alias(let alias):
+      PanelRow(title: alias.keyword, hint: alias.target, id: "alias:\(alias.keyword)")
+    case .addAlias: PanelRow(title: "add alias", hint: "+", id: "add-alias")
     case .openFile: PanelRow(title: "open config.toml", hint: "file", id: "open-file")
     }
   }
@@ -127,6 +134,8 @@ final class SettingsCommand: ModeCommand {
     case .page(.hotkeys, _):
       return .text(
         "Shortcuts that open an app or run a command from anywhere, without the launcher.")
+    case .page(.aliases, _):
+      return .text(Self.aliasAbout)
     case .page:
       return .text(
         "Keywords that open a URL with the rest of the query in it, like “gh swift”.")
@@ -144,6 +153,10 @@ final class SettingsCommand: ModeCommand {
     case .addHotkey:
       return .text(
         "A shortcut that opens an app or runs a command from anywhere, without the launcher.")
+    case .alias(let alias):
+      return .text("Typing “\(alias.keyword)” in the launcher puts “\(alias.target)” first.")
+    case .addAlias:
+      return .text(Self.aliasAbout)
     case .openFile:
       return .text(
         "\(url.path)\n\nChanges made in the file apply within two seconds of saving.")
@@ -208,7 +221,7 @@ final class SettingsCommand: ModeCommand {
       list.append(
         CommandAction(title: "change what it runs") { [weak self] in
           self.map {
-            .enter($0.targetEditor(keys: binding.keys, old: binding), query: binding.target)
+            .enter($0.hotkeyTargetEditor(keys: binding.keys, old: binding), query: binding.target)
           }
             ?? .stay
         })
@@ -220,6 +233,27 @@ final class SettingsCommand: ModeCommand {
       list.append(
         CommandAction(title: "add", key: .enter) { [weak self] in
           self.map { .enter($0.keysEditor(nil), query: "") } ?? .stay
+        })
+    case .alias(let alias):
+      list.append(
+        CommandAction(title: "edit", key: .enter) { [weak self] in
+          self.map { .enter($0.aliasEditor(alias), query: alias.keyword) } ?? .stay
+        })
+      list.append(
+        CommandAction(title: "change what it stands for") { [weak self] in
+          self.map {
+            .enter($0.aliasTargetEditor(keyword: alias.keyword, old: alias), query: alias.target)
+          }
+            ?? .stay
+        })
+      list.append(
+        CommandAction(title: "remove", key: .command("⌫")) { [weak self] in
+          self?.commit { $0.removeEntry("aliases", alias.keyword) }.map(Action.show) ?? .refresh
+        })
+    case .addAlias:
+      list.append(
+        CommandAction(title: "add", key: .enter) { [weak self] in
+          self.map { .enter($0.aliasEditor(nil), query: "") } ?? .stay
         })
     }
     list.append(
@@ -334,7 +368,7 @@ final class SettingsCommand: ModeCommand {
     ) { [weak self] text in
       guard let self else { return [] }
       return self.hotkeyChoices(text, except: old?.keys) { hotkey in
-        let next = self.targetEditor(keys: hotkey.text, old: old)
+        let next = self.hotkeyTargetEditor(keys: hotkey.text, old: old)
         return Choice(row: PanelRow(title: "next: what \(hotkey.symbols) runs", hint: "↵")) {
           .replace(next, query: old?.target ?? "")
         }
@@ -343,28 +377,75 @@ final class SettingsCommand: ModeCommand {
   }
 
   /// Step two of a hotkey: the app or command it runs, picked from the matches.
-  private func targetEditor(keys: String, old: HotkeyBinding?) -> SettingEditor {
-    SettingEditor(
-      prompt: "settings › hotkeys › \(Self.symbols(keys)) ›", placeholder: "app or command",
+  private func hotkeyTargetEditor(keys: String, old: HotkeyBinding?) -> SettingEditor {
+    targetEditor(
+      prompt: "settings › hotkeys › \(Self.symbols(keys)) ›", verb: "run",
       about: "What the hotkey runs, as typed in the launcher: an app or command by name, "
         + "or a command and its argument, like “gh swift”."
+    ) { name in { $0.setEntry("hotkeys", keys, name, replacing: old?.keys) } }
+  }
+
+  private static let aliasAbout =
+    "Short words for an app or command: typing one in the launcher puts what it stands for "
+    + "first, like “gt” for Ghostty; with a command, the rest is its argument."
+
+  /// Step one of an alias: its keyword. `old` is the alias being edited.
+  private func aliasEditor(_ old: Alias?) -> SettingEditor {
+    SettingEditor(
+      prompt: "settings › aliases › keyword ›", placeholder: "like gt",
+      about: "The word you type in the launcher, like “gt” for Ghostty. Next comes what it "
+        + "stands for."
     ) { [weak self] text in
       guard let self else { return [] }
-      let target = text.trimmingCharacters(in: .whitespaces)
-      let save = { (name: String) in
-        { (file: inout ConfigFile) in
-          file.setEntry("hotkeys", keys, name, replacing: old?.keys)
-        }
+      let keyword = text.trimmingCharacters(in: .whitespaces)
+      if keyword.isEmpty { return [Self.note("type a keyword")] }
+      if keyword.contains(" ") { return [Self.note("an alias is one word")] }
+      let config = try? ConfigFile.load(from: self.url).parse()
+      let lower = keyword.lowercased()
+      if lower != old?.keyword.lowercased(),
+        config?.aliases.contains(where: { $0.keyword.lowercased() == lower }) == true
+      {
+        return [Self.note("\(keyword) is already an alias")]
       }
+      if config?.quicklinks.contains(where: { $0.keyword.lowercased() == lower }) == true {
+        return [Self.note("\(keyword) is already a quicklink")]
+      }
+      let next = self.aliasTargetEditor(keyword: keyword, old: old)
+      return [
+        Choice(row: PanelRow(title: "next: what \(keyword) stands for", hint: "↵")) {
+          .replace(next, query: old?.target ?? "")
+        }
+      ]
+    }
+  }
+
+  /// Step two of an alias: the app or command it stands for, picked from the matches.
+  private func aliasTargetEditor(keyword: String, old: Alias?) -> SettingEditor {
+    targetEditor(
+      prompt: "settings › aliases › \(keyword) ›", verb: "stand for", aliased: false,
+      about: "What “\(keyword)” stands for, as typed in the launcher: an app or command by "
+        + "name, or a command and its argument, like “gh swift”."
+    ) { name in { $0.setEntry("aliases", keyword, name, replacing: old?.keyword) } }
+  }
+
+  /// An app or command, picked from the matches or kept as typed; `save` writes the pick.
+  private func targetEditor(
+    prompt: String, verb: String, aliased: Bool = true, about: String,
+    save: @escaping (String) -> (inout ConfigFile) -> Void
+  ) -> SettingEditor {
+    SettingEditor(prompt: prompt, placeholder: "app or command", about: about) {
+      [weak self] text in
+      guard let self else { return [] }
+      let target = text.trimmingCharacters(in: .whitespaces)
       var choices: [Choice] = []
       let suggestions = target.isEmpty ? [] : (self.launcher?.suggestions(target) ?? [])
       if !target.isEmpty,
         !suggestions.contains(where: { $0.title.lowercased() == target.lowercased() })
       {
-        let known = self.launcher?.canRun(target) ?? true
+        let known = self.launcher?.canRun(target, aliased: aliased) ?? true
         choices.append(
           self.saveChoice(
-            "run “\(target)”", hint: known ? "as typed" : "nothing has this name yet",
+            "\(verb) “\(target)”", hint: known ? "as typed" : "nothing has this name yet",
             edit: save(target)))
       }
       for row in suggestions {

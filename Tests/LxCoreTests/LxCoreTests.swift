@@ -93,6 +93,43 @@ import Testing
     #expect(throws: ConfigError.self) { try Config.parse("[hotkeys]\n[hotkeys]") }
   }
 
+  @Test func parsesAliases() throws {
+    let config = try Config.parse(
+      """
+      [aliases]
+      gh = "Ghostty"
+      "d" = " define "
+      """)
+    #expect(
+      config.aliases == [
+        Alias(keyword: "gh", target: "Ghostty"), Alias(keyword: "d", target: "define"),
+      ])
+  }
+
+  @Test func rejectsBadAliases() {
+    #expect(throws: ConfigError.syntax(line: 3, "duplicate alias GH")) {
+      try Config.parse("[aliases]\ngh = \"a\"\nGH = \"b\"")
+    }
+    #expect(throws: ConfigError.syntax(line: 4, "gh is already an alias")) {
+      try Config.parse("[aliases]\ngh = \"a\"\n[quicklinks]\ngh = \"https://a\"")
+    }
+    #expect(throws: ConfigError.syntax(line: 4, "gh is already a quicklink")) {
+      try Config.parse("[quicklinks]\ngh = \"https://a\"\n[aliases]\ngh = \"a\"")
+    }
+    #expect(throws: ConfigError.self) { try Config.parse("[aliases]\n\"a b\" = \"x\"") }
+    #expect(throws: ConfigError.self) { try Config.parse("[aliases]\ngh = \" \"") }
+    #expect(throws: ConfigError.self) { try Config.parse("[aliases]\ngh = 1") }
+  }
+
+  @Test func expandsAliases() {
+    let aliases = [Alias(keyword: "gh", target: "Ghostty"), Alias(keyword: "d", target: "define")]
+    #expect(Alias.expand("gh", aliases) == "Ghostty")
+    #expect(Alias.expand(" GH ", aliases) == "Ghostty")
+    #expect(Alias.expand("d  some word", aliases) == "define some word")
+    #expect(Alias.expand("ghost", aliases) == nil)
+    #expect(Alias.expand("", aliases) == nil)
+  }
+
   @Test func quicklinksEncodeTheQuery() {
     let link = Quicklink(keyword: "gh", url: "https://github.com/search?q={query}&type=code")
     #expect(

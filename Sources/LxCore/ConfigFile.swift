@@ -34,6 +34,9 @@ public struct ConfigFile: Equatable, Sendable {
     [hotkeys]
     "shift+cmd+v" = "clipboard history"
 
+    [aliases]
+    # gt = "Ghostty"
+
     """
 
   /// The config this text describes.

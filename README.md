@@ -114,10 +114,11 @@ MB or images over 20 MB; rich text or HTML over 1 MB is kept as plain text.
 it does; `/` filters it, ⎋ stops filtering. ↵ toggles a switch or opens an
 editor that checks the new value as you type, and ↵ again saves it; ⎋ goes back.
 For a hotkey, press the keys (lx's own hotkeys pause meanwhile) or type them.
-Quicklinks and hotkeys each have their own page, where they are added in two
-steps, and a hotkey's app or command is picked from matches. ⌘⌫ resets an option
-or removes a quicklink or hotkey, ⌘O opens the file. Saving rewrites only that
-line, keeping comments, and never writes a file lx can't read.
+Quicklinks, hotkeys and aliases each have their own page, where they are added
+in two steps, and the app or command of a hotkey or alias is picked from
+matches. ⌘⌫ resets an option or removes an entry, ⌘O opens the file. Saving
+rewrites only that line, keeping comments, and never writes a file lx can't
+read.
 
 Settings live in `~/.config/lx/config.toml` (or `$XDG_CONFIG_HOME/lx`) and
 reload within two seconds of saving. Problems show as the first launcher row.
@@ -131,6 +132,7 @@ reload within two seconds of saving. Problems show as the first launcher row.
 | `search_url`       | DuckDuckGo      | URL for "search the web", `""` turns it off |
 | `[quicklinks]`     | none            | `keyword = "url"` entries, see Examples     |
 | `[hotkeys]`        | none            | `"hotkey" = "app or command"` entries       |
+| `[aliases]`        | none            | `keyword = "app or command"` entries        |
 
 URLs put the query where `{query}` is; `search_url` defaults to
 `"https://duckduckgo.com/?q={query}"`.
@@ -143,6 +145,11 @@ an app or command by its exact name, or a command followed by its argument. An
 app opens without the panel; a mode like `define` opens the panel in it, and the
 hotkey closes it again; a script runs in the background and the
 panel only opens to show its output or error.
+
+Each `[aliases]` entry is a word that stands for what you would type in the
+launcher: typing it puts that app or command first, so `gt` opens Ghostty. Text
+after it goes along, so with `d = "define"`, `d word` defines "word". Hotkeys
+can name an alias too. An alias can't share a quicklink's keyword.
 
 ## Examples
 
@@ -163,4 +170,8 @@ wiki = "https://en.wikipedia.org/wiki/Special:Search?search={query}"
 "ctrl+opt+d" = "define"
 "ctrl+opt+f" = "find"
 "ctrl+opt+g" = "gh swift"
+
+[aliases]
+gt = "Ghostty"
+d = "define"
 ```
