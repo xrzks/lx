@@ -520,7 +520,7 @@ final class LauncherController {
     message = false
     detail = nil
     modeRows = []
-    panel.setPrompt("", placeholder: "search apps")
+    panel.setPrompt("", placeholder: "search apps and commands")
     panel.heading = nil
     panel.setLayout(.list)
     panel.query = ""
