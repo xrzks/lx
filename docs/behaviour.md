@@ -1,0 +1,80 @@
+# Behaviour
+
+## Launcher
+
+- Arithmetic shows its result as the first row; ↵ copies it. Supports
+  `+ - * / % ^`, parentheses, `pi`, `e`, `sqrt abs round floor ceil ln log sin
+  cos tan`. A leading `=` forces it; ↑ on `=` recalls past calculations.
+- Conversions like `5 km to mi`, `100f in c` or `1/2 cup as ml`; ↵ copies the
+  number. Covers length, area, volume, mass, temperature, time, speed, data,
+  energy, pressure and angle.
+- With no matching name, rows offer the query to modes like `define` and
+  `find`, and to "search the web", which opens `search_url`.
+
+## Commands
+
+- `define [word]`: definition from the first matching dictionary enabled in
+  Dictionary.app. ↑ ↓ scroll.
+- `find [name]`: up to 50 Spotlight matches containing every word, home folder
+  first. ↵ opens, ⌘R reveals in Finder, ⌘L copies the path.
+- `ai [question]`: streams an answer from [tau](https://github.com/xrzks/tau)
+  (`--no-cwd --web --math`) with Markdown and LaTeX; links are clickable. tau
+  runs through your login shell; without it, `ai` is hidden. ↵ follows up,
+  `ai` alone shows the last conversation, `ai question` starts a new one. ⌘N
+  new conversation, ⌘. stop, ⌘↵ copy answer and close, ⌘T cycle thinking
+  (low, high, max).
+- `clipboard history [query]`: past clips with a preview. ↵ pastes, ⌘↵ copies,
+  ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ clears all but pinned. `/` searches.
+- `emoji [name]`: emoji and symbols matched by word prefix, symbol or code
+  point (`u+2192`); recent ones first. ↵ pastes, ⌘↵ copies, ⌘L copies the code
+  point.
+- `kill [name]`: running apps; ↵ quits, ⌘↵ force quits. `kill :3000` lists
+  processes on that TCP port; ↵ SIGTERM, ⌘↵ SIGKILL.
+- `timer [duration] [label]`: e.g. `timer 10m tea` or `1h30m`; a bare number is
+  minutes. Notifies when done, even if lx quit. The menu bar counts down the
+  soonest; `timer` alone lists them, ⌘⌫ cancels.
+- `init config`: writes a starter `config.toml` (never overwrites) and opens it.
+- `<keyword> [query]`: opens a `[quicklinks]` URL with the query in `{query}`.
+
+Pasting needs Accessibility permission; until granted, ↵ only copies.
+
+## Scripts
+
+Each executable in `~/.config/lx/scripts` is a command named after the file
+without its extension. ↵ runs it with the typed text as `$1`; output shows in
+the panel, no output closes it, failure shows stderr. Runs via `/usr/bin/env`
+with Homebrew and `~/.local/bin` on `PATH`, killed after 10 seconds. Comments
+(`#`, `//`, `--`) in the first ten lines can set:
+
+- `lx.name: <name>`: display name.
+- `lx.mode: list`: re-run on every keystroke, one row per output line; ↵ copies
+  the line.
+
+## Clipboard history
+
+Stores text, rich text, images and files in `~/Library/Application
+Support/lx`. Skips concealed or transient entries (password managers), text
+over 1 MB and images over 20 MB.
+
+## Settings
+
+`lx settings` lists every option. ↵ toggles or edits with live validation, ⌘⌫
+resets or removes, ⌘O opens the file. Saving rewrites only that line and
+never writes an invalid file. For hotkeys, press the keys or type them.
+
+Hotkeys combine `cmd`, `shift`, `opt`, `ctrl` with a letter, digit, `space`,
+`return`, `tab`, `f1`–`f12` or punctuation.
+
+- `[hotkeys]`: run what you'd type in the launcher, from anywhere. Apps open
+  without the panel, modes open it, scripts run in the background.
+- `[panel_hotkeys]`: the same, only while the panel has focus. Can't share a
+  key with `[hotkeys]`.
+- `[aliases]`: a word that stands for an app or command; trailing text is
+  passed on (`d word` → `define word`). Can't share a quicklink's keyword.
+
+## Extending lx
+
+Add a command by conforming to `Command` (or `ModeCommand` for its own prompt)
+in `Sources/lx/Commands` and listing it in `builtInCommands`. Inline results
+like the calculator conform to `Inline` and go in `builtInInlines`. Extensions
+return an `Action` or `Output`; the launcher renders it.
