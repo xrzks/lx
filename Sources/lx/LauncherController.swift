@@ -468,7 +468,10 @@ final class LauncherController {
     case .back:
       back()
     case .refresh:
-      if let mode { request(panel.query, from: mode, delay: 0, keep: true) }
+      guard let mode else { break }
+      // The prompt may show state the action just changed, like `ai`'s thinking level.
+      panel.setPrompt(mode.prompt, placeholder: mode.placeholder)
+      request(panel.query, from: mode, delay: 0, keep: true)
     case .setQuery(let query):
       panel.query = query
       if let mode { request(query, from: mode, delay: 0, keep: true) }

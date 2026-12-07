@@ -3,11 +3,12 @@ import LxCore
 
 /// `ai [question]`: asks tau, which may only search and read the web, and shows its answer
 /// as it comes in. ↵ in the mode sends a follow-up in the same conversation; it lasts until
-/// ⌘N or `ai question` from the launcher starts a new one.
+/// ⌘N or `ai question` from the launcher starts a new one. ⌘T cycles how hard tau thinks,
+/// low unless changed, back to low with each new conversation.
 final class AICommand: ModeCommand {
   let id = "ai"
   let name = "ai"
-  let prompt = "ai ›"
+  var prompt: String { effort == "low" ? "ai ›" : "ai \(effort) ›" }
   let placeholder = "ask, ↵ sends"
   private(set) lazy var icon: NSImage? = Icon.symbol("sparkles")
 
@@ -23,6 +24,9 @@ final class AICommand: ModeCommand {
   /// tau has a session for this conversation that a follow-up continues.
   private var started = false
   private var job: Process?
+  /// tau's `--reasoning-effort` for the next question.
+  private var effort = "low"
+  private static let efforts = ["low", "high", "max"]
 
   init(dir: URL) {
     self.dir = dir
@@ -70,6 +74,12 @@ final class AICommand: ModeCommand {
 
   func actions(_ query: String, row: Int) -> [CommandAction] {
     var actions: [CommandAction] = []
+    let next = Self.efforts[(Self.efforts.firstIndex(of: effort)! + 1) % Self.efforts.count]
+    actions.append(
+      CommandAction(title: "think \(next)", key: .command("t")) { [weak self] in
+        self?.effort = next
+        return .refresh
+      })
     if let answer = turns.last?.answer, !answer.isEmpty {
       actions.append(CommandAction(title: "copy answer", key: .command("↵")) { .copy(answer) })
     }
@@ -106,6 +116,7 @@ final class AICommand: ModeCommand {
     job = nil
     turns = []
     started = false
+    effort = "low"
   }
 
   /// Runs tau once through the login shell, so it finds tau and DEEPSEEK_API_KEY as a
@@ -117,7 +128,8 @@ final class AICommand: ModeCommand {
     let process = Process()
     let shell = Self.loginShell
     process.executableURL = URL(fileURLWithPath: shell)
-    process.arguments = ["-l", "-c", "exec tau --no-cwd --web --math" + (started ? " -c" : "")]
+    let tau = "exec tau --no-cwd --web --math -e \(effort)" + (started ? " -c" : "")
+    process.arguments = ["-l", "-c", tau]
     process.environment = ProcessRunner.environment
     process.currentDirectoryURL = dir
     let input = Pipe()

@@ -48,6 +48,7 @@ system's tinted and clear icon styles.
 | ⌘↵   | ai        | copy the last answer and close                              |
 | ⌘.   | ai        | stop the answer coming in                                   |
 | ⌘N   | ai        | start a new conversation                                    |
+| ⌘T   | ai        | think harder: low, high, max, then low again                |
 | ⌘K   | both      | actions for the selection; type to filter, ⎋ goes back      |
 | ⌘1–9 | both      | select the nth visible row; holding ⌘ shows the numbers     |
 | ↑ ↓  | both      | move the selection (scroll the definition when defining)    |
@@ -81,7 +82,8 @@ Commands in the launcher:
   login shell, so it finds `tau` and `DEEPSEEK_API_KEY` as a terminal does;
   without `tau` there, `ai` is hidden. ↵ in the mode asks a follow-up in the
   same conversation; `ai` alone shows the last one, and `ai question` starts a
-  new one.
+  new one. ⌘T cycles how hard tau thinks (low, high, max), shown in the prompt;
+  each new conversation starts at low.
 - `clipboard history [query]`: search past clips; the selection previews on
   the right. Pasting asks once for Accessibility permission (System Settings →
   Privacy & Security → Accessibility); until it is granted, ↵ only copies.
