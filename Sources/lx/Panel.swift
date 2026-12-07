@@ -295,7 +295,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// Shows `text` from the top, or with `follow` where it was scrolled to, staying at the
   /// end if it was there, so text that grows, like a streamed answer, can be read as it comes.
   func showDetail(text: String, follow: Bool = false) {
-    showDetail(follow: follow) { detailText.string = text }
+    showDetail(runs: [TextRun(text)], follow: follow)
   }
 
   /// Shows styled text like `showDetail(text:)`; links open on click.
