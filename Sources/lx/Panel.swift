@@ -298,12 +298,24 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     showDetail(runs: [TextRun(text)], follow: follow)
   }
 
+  /// How many characters fit on a line of detail text filling the panel's width.
+  var detailColumns: Int {
+    let padding =
+      2 * (detailText.textContainerInset.width + detailText.textContainer!.lineFragmentPadding)
+    // The body's and the detail pane's insets on both sides.
+    let width = size.width - 24 - padding
+    let advance = ("0" as NSString).size(withAttributes: [.font: Self.font]).width
+    return max(Int(width / advance), 20)
+  }
+
   /// Shows styled text like `showDetail(text:)`; links open on click.
   func showDetail(runs: [TextRun], follow: Bool = false) {
     let text = NSMutableAttributedString()
     for run in runs {
       text.append(NSAttributedString(string: run.text, attributes: Self.attributes(run)))
     }
+    // The same text, like `ai`'s transcript while a follow-up is typed, keeps its scroll.
+    if !detailScroll.isHidden, detailText.textStorage?.isEqual(to: text) == true { return }
     showDetail(follow: follow) { detailText.textStorage?.setAttributedString(text) }
   }
 
@@ -362,6 +374,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
         NSRect(origin: origin, size: NSSize(width: size.width, height: currentHeight)),
         display: false)
     }
+    layoutPanel()
     // ⌘ may still be down from the hotkey; hints wait for it to be pressed again.
     commandHeld = false
     makeKeyAndOrderFront(nil)
@@ -540,7 +553,9 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// Plain frame layout; the panel only resizes when it collapses to the query line.
   private func layoutPanel() {
     let w = size.width
-    let h = currentHeight
+    // The window's real height, so the query line stays at its top even when the
+    // window was sized without a layout, or for content that has since changed.
+    let h = contentView?.bounds.height ?? currentHeight
     let pad: CGFloat = 16
     let queryHeight = Self.queryHeight
     let lineY = h - queryHeight

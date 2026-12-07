@@ -21,6 +21,8 @@ final class AICommand: ModeCommand {
 
   /// Called on the main actor whenever the conversation changes, to refresh the panel.
   var onChange: (() -> Void)?
+  /// How many characters fit on a line of the answer.
+  var columns: () -> Int = { .max }
   /// Called once the API key is found, so hotkeys and aliases naming `ai` check out.
   var onAvailable: (() -> Void)?
 
@@ -132,7 +134,9 @@ final class AICommand: ModeCommand {
         runs.append(TextRun(turn.question.isEmpty ? label : label + " ", .dim))
       }
       runs.append(TextRun(turn.question + "\n\n", .bold))
-      runs += turn.answer.isEmpty ? [TextRun(status ?? "…", .dim)] : Markdown.render(turn.answer)
+      runs +=
+        turn.answer.isEmpty
+        ? [TextRun(status ?? "…", .dim)] : Markdown.render(turn.answer, width: columns())
     }
     return runs
   }

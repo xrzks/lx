@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           settings: settings, initConfig: initConfig, timer: timerCommand, ai: ai))
       timerMenu.onTick = { [weak self] in self?.launcher.refresh(timerCommand) }
       ai.onChange = { [weak self] in self?.launcher.refresh(ai) }
+      ai.columns = { [weak self] in self?.launcher.panel.detailColumns ?? .max }
       self.ai = ai
     } catch {
       log.error("startup failed: \(String(describing: error), privacy: .public)")

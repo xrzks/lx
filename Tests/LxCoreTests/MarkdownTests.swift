@@ -92,4 +92,33 @@ import Testing
         """)
     #expect(style(of: "Name", in: runs) == .bold)
   }
+
+  @Test func wrapsWideTablesInTheirCells() {
+    let runs = Markdown.render(
+      """
+      | Tool | What it does |
+      |---|---|
+      | lx | a launcher for macOS with an ai mode |
+      | fw | watches files |
+      """, width: 24)
+    #expect(
+      text(runs) == """
+        Tool │ What it does
+        ─────┼──────────────────
+        lx   │ a launcher for
+             │ macOS with an ai
+             │ mode
+        ─────┼──────────────────
+        fw   │ watches files
+        """)
+  }
+
+  @Test func fitsColumnsIntoWidth() {
+    #expect(Markdown.fit([4, 10], into: 20) == [4, 10])
+    #expect(Markdown.fit([4, 30, 30], into: 30) == [4, 13, 13])
+    #expect(
+      Markdown.wrap([TextRun("abcdefgh")], to: 3).map { $0.map(\.text).joined() } == [
+        "abc", "def", "gh",
+      ])
+  }
 }

@@ -30,7 +30,9 @@ public struct TextStyle: OptionSet, Hashable, Sendable {
 /// become bullets and bars, tables are aligned, code keeps its lines. Blocks are read line by
 /// line, so text still streaming in renders as far as it goes.
 public enum Markdown {
-  public static func render(_ text: String) -> [TextRun] {
+  /// `width` is how many characters fit on a line: a table wider than that wraps the text
+  /// in its cells rather than letting the lines wrap.
+  public static func render(_ text: String, width: Int = .max) -> [TextRun] {
     var out = Output()
     let lines = text.components(separatedBy: "\n")
     // The fence and info string of the open code block, nil outside one.
@@ -61,7 +63,7 @@ public enum Markdown {
           rows.append(lines[i].trimmingCharacters(in: .whitespaces))
           i += 1
         }
-        table(rows, into: &out)
+        table(rows, width: width, into: &out)
         continue
       }
       out.line("")
@@ -147,7 +149,7 @@ public enum Markdown {
     }
   }
 
-  private static func table(_ rows: [String], into out: inout Output) {
+  private static func table(_ rows: [String], width: Int, into out: inout Output) {
     var cells: [[[TextRun]]] = []
     var header = false
     for (n, row) in rows.enumerated() {
@@ -166,20 +168,104 @@ public enum Markdown {
     let columns = cells.map(\.count).max() ?? 0
     var widths = [Int](repeating: 0, count: columns)
     for row in cells {
-      for (c, cell) in row.enumerated() { widths[c] = max(widths[c], width(cell)) }
+      for (c, cell) in row.enumerated() { widths[c] = max(widths[c], self.width(cell)) }
     }
-    for (r, row) in cells.enumerated() {
-      out.line("")
-      for c in 0..<columns {
-        if c > 0 { out.append(" │ ", .dim) }
-        let cell = c < row.count ? row[c] : []
-        out.runs += cell
-        if c < columns - 1 { out.append(String(repeating: " ", count: widths[c] - width(cell))) }
-      }
-      if r == 0, header {
+    widths = fit(widths, into: width - 3 * (columns - 1))
+    let lines = cells.map { row in
+      (0..<columns).map { c in c < row.count ? wrap(row[c], to: widths[c]) : [[]] }
+    }
+    // Rows whose cells wrap need rules between them to tell where one ends.
+    let ruled = lines.contains { $0.contains { $0.count > 1 } }
+    let rule = widths.map { String(repeating: "─", count: $0) }.joined(separator: "─┼─")
+    for (r, row) in lines.enumerated() {
+      if r > 0, ruled || (r == 1 && header) { out.line(rule, .dim) }
+      for l in 0..<(row.map(\.count).max() ?? 0) {
         out.line("")
-        out.append(widths.map { String(repeating: "─", count: $0) }.joined(separator: "─┼─"), .dim)
+        for c in 0..<columns {
+          if c > 0 { out.append(" │ ", .dim) }
+          let cell = l < row[c].count ? row[c][l] : []
+          for run in cell { out.append(run.text, run.style, link: run.link) }
+          if c < columns - 1 {
+            out.append(String(repeating: " ", count: max(widths[c] - self.width(cell), 0)))
+          }
+        }
       }
+    }
+    if lines.count == 1, header { out.line(rule, .dim) }
+  }
+
+  /// Column widths summing to at most `total`: narrow columns keep theirs, and the wide ones
+  /// share what is left evenly. A column never gets narrower than a short word.
+  static func fit(_ widths: [Int], into total: Int) -> [Int] {
+    guard widths.reduce(0, +) > total else { return widths }
+    var fitted = widths
+    var left = total
+    var open = Array(widths.indices).sorted { widths[$0] < widths[$1] }
+    while let c = open.first {
+      let share = max(left / open.count, 6)
+      if widths[c] <= share {
+        fitted[c] = widths[c]
+      } else {
+        for c in open { fitted[c] = min(widths[c], share) }
+        let extra = left - share * open.count
+        for c in open.reversed().prefix(max(extra, 0)) { fitted[c] += 1 }
+        break
+      }
+      left -= widths[c]
+      open.removeFirst()
+    }
+    return fitted
+  }
+
+  /// `runs` broken into lines of at most `width` characters, between words where it can.
+  static func wrap(_ runs: [TextRun], to width: Int) -> [[TextRun]] {
+    guard self.width(runs) > width, width > 0 else { return [runs] }
+    // Words as styled characters, each with the space before it.
+    typealias Piece = (char: Character, style: TextStyle, link: URL?)
+    var words: [(space: Piece?, chars: [Piece])] = []
+    var space: Piece?
+    var word: [Piece] = []
+    for run in runs {
+      for char in run.text {
+        if char == " " {
+          if !word.isEmpty { words.append((space, word)) }
+          word = []
+          space = (char, run.style, nil)
+        } else {
+          word.append((char, run.style, run.link))
+        }
+      }
+    }
+    if !word.isEmpty { words.append((space, word)) }
+
+    var lines: [[Piece]] = [[]]
+    for (space, word) in words {
+      var chars = word[...]
+      if let space, !lines[lines.count - 1].isEmpty {
+        if lines[lines.count - 1].count + 1 + chars.count <= width {
+          lines[lines.count - 1].append(space)
+        } else {
+          lines.append([])
+        }
+      }
+      while lines[lines.count - 1].count + chars.count > width {
+        // A word too long for a line of its own is cut.
+        if !lines[lines.count - 1].isEmpty, chars.count <= width {
+          lines.append([])
+          continue
+        }
+        let fits = width - lines[lines.count - 1].count
+        lines[lines.count - 1] += chars.prefix(fits)
+        chars = chars.dropFirst(fits)
+        lines.append([])
+      }
+      lines[lines.count - 1] += chars
+    }
+    if lines.count > 1, lines[lines.count - 1].isEmpty { lines.removeLast() }
+    return lines.map { line in
+      var out = Output()
+      for piece in line { out.append(String(piece.char), piece.style, link: piece.link) }
+      return out.runs
     }
   }
 
