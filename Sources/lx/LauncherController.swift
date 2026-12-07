@@ -167,14 +167,14 @@ final class LauncherController {
   }
 
   /// Opens the panel straight into `command`, e.g. clipboard history on its hotkey; closes
-  /// it when that command is already showing. Over a showing `PasteTarget`, like `ai`, it
+  /// it when that command is already showing. Over a showing mode that `takesPastes`, it
   /// opens on top of it, so ⎋ and pastes go back there as they would to an app.
   func open(_ command: ModeCommand, query: String = "") {
     if panel.isVisible && mode === command {
       dismiss()
       return
     }
-    if panel.isVisible, !message, let target = mode as? PasteTarget {
+    if panel.isVisible, !message, let target = mode, target.takesPastes {
       let row = panel.selectedIndex
       let id = modeRows.indices.contains(row) ? modeRows[row].id : ""
       parents = [(target, panel.query, row, id)]
@@ -456,7 +456,7 @@ final class LauncherController {
       guard !objects.isEmpty else { return dismiss() }
       NSPasteboard.general.clearContents()
       NSPasteboard.general.writeObjects(objects)
-      if let target = parents.last?.mode as? PasteTarget {
+      if let target = parents.last?.mode, target.takesPastes {
         back()
         if let action = target.paste(.general) {
           perform(action)

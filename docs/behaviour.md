@@ -24,11 +24,10 @@
   `ai` alone shows the last conversation, `ai question` starts a new one. ⌘N
   new conversation, ⌘. stop, ⌘↵ copy answer and close, ⌘T cycle thinking
   (low, high, max). ⌘V with an image or image file on the clipboard attaches
-  it to the next question (shrunk to 2048 px), ⇧⌘⌫ drops attached images.
+  it to the next question (shrunk to 2048 px), ⇧⌘⌫ drops attached images;
+  images pasted from clipboard history attach the same way.
 - `clipboard history [query]`: past clips with a preview. ↵ pastes, ⌘↵ copies,
-  ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ clears all but pinned. `/` searches. Opened over
-  `ai`, by its hotkey or a panel hotkey, ↵ pastes into `ai` instead of the
-  app behind, and ⎋ goes back to it.
+  ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ clears all but pinned. `/` searches.
 - `emoji [name]`: emoji and symbols matched by word prefix, symbol or code
   point (`u+2192`); recent ones first. ↵ pastes, ⌘↵ copies, ⌘L copies the code
   point.
@@ -59,6 +58,14 @@ with Homebrew and `~/.local/bin` on `PATH`, killed after 10 seconds. Comments
 Stores text, rich text, images and files in `~/Library/Application
 Support/lx`. Skips concealed or transient entries (password managers), text
 over 1 MB and images over 20 MB.
+
+Pasting into the panel: a mode you type into, like `ai`, `define` or `find`,
+counts as the frontmost app. A mode opened over it by a `[hotkeys]` or
+`[panel_hotkeys]` entry stacks on top, so ⎋ goes back to it, and ↵ in
+clipboard history or `emoji` pastes at the end of its query instead of into
+the app behind. Opened from the launcher's search, or over a mode with a
+heading (clipboard history, settings), they paste into the app behind as
+usual.
 
 ## Settings
 

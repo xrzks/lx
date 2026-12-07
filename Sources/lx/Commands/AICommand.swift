@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// thinks, low unless changed, back to low with each new conversation. ⌘V with an image on
 /// the clipboard, or ↵ on one in clipboard history opened over `ai`, attaches it to the
 /// next question.
-final class AICommand: PasteTarget {
+final class AICommand: ModeCommand {
   let id = "ai"
   let name = "ai"
   var prompt: String {

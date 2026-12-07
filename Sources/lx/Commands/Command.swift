@@ -15,7 +15,7 @@ enum Action {
   /// Put these objects (rich text, images, file URLs) on the clipboard and close.
   case copyObjects([NSPasteboardWriting])
   /// Put these objects on the clipboard, close, and paste them into the frontmost app, or
-  /// back into the `PasteTarget` mode this one was opened over.
+  /// back into the mode this one was opened over when that one `takesPastes`.
   case paste([NSPasteboardWriting])
   /// Open a file, app or URL and close.
   case open(URL)
@@ -39,13 +39,6 @@ enum Action {
   /// Keep the panel while slow work runs, then do what it returns. Closing the panel or
   /// typing drops the result.
   case wait(@MainActor () async -> Action)
-}
-
-/// A mode that takes pastes like an app would: clipboard history opened over it pastes
-/// back into it instead of into the app behind the panel.
-protocol PasteTarget: ModeCommand {
-  /// Takes what is on `pasteboard`, or returns nil to let the query field paste it.
-  func paste(_ pasteboard: NSPasteboard) -> Action?
 }
 
 /// What a mode command shows for its query. The layout follows from the case.
@@ -138,6 +131,11 @@ protocol ModeCommand: Command {
   /// Shown instead of the prompt and query line, for a list you browse rather than a prompt
   /// you answer, like "settings". `/` brings the query line back to filter, ⎋ hides it.
   var heading: String? { get }
+  /// Pastes like an app would: clipboard history or emoji opened over it paste back into
+  /// it instead of into the app behind the panel.
+  var takesPastes: Bool { get }
+  /// Takes what is on `pasteboard`, or returns nil to let the query field paste it.
+  func paste(_ pasteboard: NSPasteboard) -> Action?
   /// Whether it gets a row running the query when nothing else matches, like `define …`.
   var fallback: Bool { get }
   /// Work of its own is running, like an answer coming in: the spinner stays on. Call
@@ -161,6 +159,10 @@ extension ModeCommand {
   var takesArgument: Bool { true }
   var recordsHotkeys: Bool { false }
   var heading: String? { nil }
+  /// A heading's keys only filter, and a recorder's are hotkeys, so neither has a query
+  /// to paste into.
+  var takesPastes: Bool { heading == nil && !recordsHotkeys }
+  func paste(_ pasteboard: NSPasteboard) -> Action? { nil }
   var fallback: Bool { false }
   var busy: Bool { false }
   func run(_ argument: String) -> Action { .enter(self, query: argument) }
