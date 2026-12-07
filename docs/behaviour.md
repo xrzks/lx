@@ -17,9 +17,10 @@
   Dictionary.app. ↑ ↓ scroll.
 - `find [name]`: up to 50 Spotlight matches containing every word, home folder
   first. ↵ opens, ⌘R reveals in Finder, ⌘L copies the path.
-- `ai [question]`: streams an answer from [tau](https://github.com/xrzks/tau)
-  (`--no-cwd --web --math`) with Markdown and LaTeX; links are clickable. tau
-  runs through your login shell; without it, `ai` is hidden. ↵ follows up,
+- `ai [question]`: streams an answer from DeepSeek (`deepseek-flash`), which
+  may search and read the web, as Markdown with math in Unicode; links are
+  clickable. Needs `DEEPSEEK_API_KEY` in your login shell; without it, `ai` is
+  hidden. ↵ follows up,
   `ai` alone shows the last conversation, `ai question` starts a new one. ⌘N
   new conversation, ⌘. stop, ⌘↵ copy answer and close, ⌘T cycle thinking
   (low, high, max).

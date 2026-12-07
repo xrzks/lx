@@ -1,10 +1,10 @@
 import AppKit
 import LxCore
 
-/// `ai [question]`: asks tau, which may only search and read the web, and shows its answer
-/// as it comes in. ↵ in the mode sends a follow-up in the same conversation; it lasts until
-/// ⌘N or `ai question` from the launcher starts a new one. ⌘T cycles how hard tau thinks,
-/// low unless changed, back to low with each new conversation.
+/// `ai [question]`: asks DeepSeek, which may only search and read the web, and shows its
+/// answer as it comes in. ↵ in the mode sends a follow-up in the same conversation; it lasts
+/// until ⌘N or `ai question` from the launcher starts a new one. ⌘T cycles how hard it
+/// thinks, low unless changed, back to low with each new conversation.
 final class AICommand: ModeCommand {
   let id = "ai"
   let name = "ai"
@@ -14,40 +14,40 @@ final class AICommand: ModeCommand {
 
   /// Called on the main actor whenever the conversation changes, to refresh the panel.
   var onChange: (() -> Void)?
-  /// Called once tau is found, so hotkeys and aliases naming `ai` check out.
+  /// Called once the API key is found, so hotkeys and aliases naming `ai` check out.
   var onAvailable: (() -> Void)?
 
-  /// tau's working directory: `-c` continues its newest session there, so it only ever
-  /// finds lx's own.
-  private let dir: URL
   private var turns: [(question: String, answer: String)] = []
-  /// tau has a session for this conversation that a follow-up continues.
-  private var started = false
-  private var job: Process?
-  /// tau's `--reasoning-effort` for the next question.
+  /// What the model has seen so far, for a follow-up to continue.
+  private var history: [ChatMessage] = []
+  /// What the running answer is doing, like `searching swift 6`, until text arrives.
+  private var status: String?
+  private var job: Task<Void, Never>?
+  /// Counts the questions asked, so a stopped answer can't touch the next one.
+  private var generation = 0
+  /// The `reasoning_effort` for the next question.
   private var effort = "low"
-  private static let efforts = ["low", "high", "max"]
-
-  init(dir: URL) {
-    self.dir = dir
-  }
+  private var ai: AI?
 
   var busy: Bool { job != nil }
-  /// tau is on the login shell's PATH; until `check` finds it, `ai` stays hidden.
-  private(set) var available = false
+  /// DEEPSEEK_API_KEY is set in the login shell; until `check` finds it, `ai` stays hidden.
+  var available: Bool { ai != nil }
   private var checking = false
 
-  /// Looks for tau through the login shell, unless it was found already.
+  /// Reads DEEPSEEK_API_KEY through the login shell, as a terminal would see it, unless it
+  /// was found already.
   func check() {
-    guard !available, !checking else { return }
+    guard ai == nil, !checking else { return }
     checking = true
     let shell = Self.loginShell
     Task { [weak self] in
-      let result = await ProcessRunner.run([shell, "-l", "-c", "command -v tau"])
+      let result = await ProcessRunner.run([shell, "-l", "-c", "printenv DEEPSEEK_API_KEY"])
       guard let self else { return }
       self.checking = false
-      self.available = result.status == 0 && !result.stdout.isEmpty
-      if self.available { self.onAvailable?() }
+      let key = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard result.status == 0, !key.isEmpty else { return }
+      self.ai = AI(apiKey: key)
+      self.onAvailable?()
     }
   }
 
@@ -74,7 +74,7 @@ final class AICommand: ModeCommand {
 
   func actions(_ query: String, row: Int) -> [CommandAction] {
     var actions: [CommandAction] = []
-    let next = Self.efforts[(Self.efforts.firstIndex(of: effort)! + 1) % Self.efforts.count]
+    let next = AI.efforts[(AI.efforts.firstIndex(of: effort)! + 1) % AI.efforts.count]
     actions.append(
       CommandAction(title: "think \(next)", key: .command("t")) { [weak self] in
         self?.effort = next
@@ -86,7 +86,7 @@ final class AICommand: ModeCommand {
     if job != nil {
       actions.append(
         CommandAction(title: "stop", key: .command(".")) { [weak self] in
-          self?.job?.terminate()
+          self?.job?.cancel()
           return .stay
         })
     }
@@ -106,79 +106,75 @@ final class AICommand: ModeCommand {
     for (n, turn) in turns.enumerated() {
       runs.append(TextRun((n > 0 ? "\n\n" : "") + "› ", .dim))
       runs.append(TextRun(turn.question + "\n\n", .bold))
-      runs += turn.answer.isEmpty ? [TextRun("…", .dim)] : Markdown.render(turn.answer)
+      runs += turn.answer.isEmpty ? [TextRun(status ?? "…", .dim)] : Markdown.render(turn.answer)
     }
     return runs
   }
 
   private func reset() {
-    job?.terminate()
+    job?.cancel()
     job = nil
+    generation += 1
     turns = []
-    started = false
+    history = []
+    status = nil
     effort = "low"
   }
 
-  /// Runs tau once through the login shell, so it finds tau and DEEPSEEK_API_KEY as a
-  /// terminal would. The question goes in on stdin, which keeps it out of the shell.
   private func ask(_ question: String) {
+    guard let ai else { return }
     let index = turns.count
     turns.append((question, ""))
-    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let process = Process()
-    let shell = Self.loginShell
-    process.executableURL = URL(fileURLWithPath: shell)
-    let tau = "exec tau --no-cwd --web --math -e \(effort)" + (started ? " -c" : "")
-    process.arguments = ["-l", "-c", tau]
-    process.environment = ProcessRunner.environment
-    process.currentDirectoryURL = dir
-    let input = Pipe()
-    let output = Pipe()
-    let errors = Pipe()
-    process.standardInput = input
-    process.standardOutput = output
-    process.standardError = errors
-
-    // The turn ends once tau has quit and all its output has landed, in either order.
-    let done = DispatchGroup()
-    done.enter()
-    done.enter()
-    output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-      let data = handle.availableData
-      guard !data.isEmpty else {
-        handle.readabilityHandler = nil
-        done.leave()
-        return
+    status = nil
+    generation += 1
+    let generation = generation
+    let asked = history + [.user(question)]
+    let effort = effort
+    // lx's commands live as long as the app, so holding self costs nothing.
+    job = Task { [self] in
+      var note = ""
+      var added: [ChatMessage] = []
+      do {
+        added = try await ai.answer(asked, effort: effort) { event in
+          await self.show(event, index, generation)
+        }
+      } catch is CancellationError {
+        note = "(stopped)"
+      } catch let error as URLError where error.code == .cancelled {
+        note = "(stopped)"
+      } catch {
+        note = "error: \(error)"
       }
-      let chunk = String(decoding: data, as: UTF8.self)
-      DispatchQueue.main.async {
-        guard let self, self.job === process else { return }
-        self.turns[index].answer += chunk
-        self.onChange?()
-      }
+      finish(index, generation, asked: asked, added: added, note: note)
     }
-    let stderr = Box()
-    process.terminationHandler = { _ in
-      stderr.data = errors.fileHandleForReading.readDataToEndOfFile()
-      done.leave()
-    }
-    done.notify(queue: .main) { [weak self] in
-      guard let self, self.job === process else { return }
-      self.job = nil
-      self.finish(index, status: process.terminationStatus, stderr: stderr.data)
-    }
+  }
 
-    do {
-      try process.run()
-    } catch {
-      output.fileHandleForReading.readabilityHandler = nil
-      turns[index].answer = "can't run \(shell): \(error.localizedDescription)"
-      return
+  private func show(_ event: AIEvent, _ index: Int, _ generation: Int) {
+    guard generation == self.generation else { return }
+    switch event {
+    case .text(let chunk): turns[index].answer += chunk
+    case .tool(let summary): status = summary
     }
-    job = process
-    // A failed write means tau already quit; its exit says why.
-    try? input.fileHandleForWriting.write(contentsOf: Data(question.utf8))
-    try? input.fileHandleForWriting.close()
+    onChange?()
+  }
+
+  /// Keeps the turn for follow-ups: the whole exchange, or the question and whatever
+  /// answer came before it stopped.
+  private func finish(
+    _ index: Int, _ generation: Int, asked: [ChatMessage], added: [ChatMessage], note: String
+  ) {
+    guard generation == self.generation else { return }
+    job = nil
+    status = nil
+    var answer = turns[index].answer.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !added.isEmpty {
+      history = asked + added
+    } else if !answer.isEmpty {
+      history = asked + [.assistant(answer)]
+    }
+    if !note.isEmpty { answer += answer.isEmpty ? note : "\n\n" + note }
+    turns[index].answer = answer
+    onChange?()
   }
 
   /// The account's login shell; an app's `SHELL` may not be set.
@@ -189,30 +185,4 @@ final class AICommand: ModeCommand {
     }
     return ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
   }()
-
-  private func finish(_ index: Int, status: Int32, stderr: Data) {
-    var answer = turns[index].answer.trimmingCharacters(in: .whitespacesAndNewlines)
-    var note = ""
-    switch status {
-    case 0: started = true
-    case 130, SIGTERM: note = "(stopped)"
-    default: note = Self.error(String(decoding: stderr, as: UTF8.self), status: status)
-    }
-    if !note.isEmpty { answer += answer.isEmpty ? note : "\n\n" + note }
-    turns[index].answer = answer
-    onChange?()
-  }
-
-  /// tau's `error: …` line, or the shell's own complaint, like a missing tau.
-  private static func error(_ stderr: String, status: Int32) -> String {
-    let lines = stderr.split(whereSeparator: \.isNewline).map(String.init)
-    if let line = lines.last(where: { $0.hasPrefix("error: ") }) { return line }
-    if status == 127 { return "tau is not installed: go install github.com/xrzks/tau@latest" }
-    return lines.last ?? "tau exited with status \(status)"
-  }
-}
-
-/// Carries tau's stderr from the thread that reads it to the one that reports it.
-private final class Box: @unchecked Sendable {
-  var data = Data()
 }

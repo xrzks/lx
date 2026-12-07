@@ -109,4 +109,4 @@ differ.
   `.rows`, or `.list` with a preview.
 - **refresh**: asking a mode for its output again, keeping the selection.
 - **conversation**: in `ai`, the questions and answers since it last started
-  over; a follow-up continues the same tau session.
+  over; a follow-up sends DeepSeek the whole conversation, tool calls included.

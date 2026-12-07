@@ -25,8 +25,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.mainMenu = Self.editMenu()
-    // Writing to a tool that already quit, like tau for `ai`, is an error, not a crash.
-    signal(SIGPIPE, SIG_IGN)
     do {
       let support = try FileManager.default.url(
         for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
@@ -39,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       settings = SettingsCommand(url: configURL)
       initConfig = InitConfigCommand(url: configURL)
       let timerCommand = TimerCommand(timers: timers)
-      let ai = AICommand(dir: support.appendingPathComponent("ai"))
+      let ai = AICommand()
       timerMenu = TimerMenu(timers: timers)
       launcher = LauncherController(
         frecency: try Frecency(db: db), history: try QueryHistory(db: db),
@@ -125,7 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       (
         "launcher_hotkey", config.launcherHotkey,
         { [weak self] in
-          // tau may have been installed since lx started.
+          // DEEPSEEK_API_KEY may have been set since lx started.
           self?.ai.check()
           self?.launcher.toggle()
         }
