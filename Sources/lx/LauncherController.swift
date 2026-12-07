@@ -550,10 +550,13 @@ final class LauncherController {
       items = rank(allItems, query)
       let inline = inlines.lazy.compactMap { $0.match(query) }.first
       // Other modes and the web only when nothing is named like the query: fuzzy hits
-      // like Contacts for `cats` don't count.
+      // like Contacts for `cats` don't count. A leading `=` is always a calculation, so a
+      // half-typed one like `=(1+2)*` gets no fallbacks either.
       if let inline {
         items.insert(.inline(inline), at: 0)
-      } else if !items.contains(where: { $0.name.lowercased().hasPrefix(lower) }) {
+      } else if !lower.hasPrefix("="),
+        !items.contains(where: { $0.name.lowercased().hasPrefix(lower) })
+      {
         items += fallbacks(query, listed: items)
         if let web = webSearch(query) { items.append(.inline(web)) }
       }

@@ -8,8 +8,8 @@
 - Conversions like `5 km to mi`, `100f in c` or `1/2 cup as ml`; ↵ copies the
   number. Covers length, area, volume, mass, temperature, time, speed, data,
   energy, pressure and angle.
-- With no matching name, rows offer the query to modes like `define` and
-  `find`, and to "search the web", which opens `search_url`.
+- With no matching name and no leading `=`, rows offer the query to modes like
+  `define` and `find`, and to "search the web", which opens `search_url`.
 
 ## Commands
 
