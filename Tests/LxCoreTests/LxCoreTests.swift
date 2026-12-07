@@ -519,6 +519,7 @@ import Testing
     #expect(convert("1 GiB to MB") == "1073.741824 MB")
     #expect(convert("100 mb to Mb") == "800 Mb")
     #expect(convert("180 deg to rad") == "3.141592654 rad")
+    #expect(convert("=5 km to mi") == "3.106855961 mi")
   }
 
   @Test func convertsTemperatures() {
@@ -530,7 +531,7 @@ import Testing
   @Test func ignoresNonConversions() {
     for query in [
       "", "5 km", "km to mi", "5 km to", "5 km to s", "5 foo to m", "go to bed", "5 km mi",
-      "x km to mi",
+      "x km to mi", "=", "== 5 km to mi",
     ] {
       #expect(UnitConverter.convert(query) == nil, "\(query)")
     }

@@ -1,7 +1,8 @@
 import Foundation
 
 /// Converts queries like `5 km to mi`, `100f in c` or `1/3 cup as ml`: an amount (any
-/// calculator expression), a unit, `to`, `in` or `as`, and a unit of the same kind.
+/// calculator expression), a unit, `to`, `in` or `as`, and a unit of the same kind. A leading
+/// `=` is allowed, as with the calculator.
 public enum UnitConverter {
   public struct Conversion: Equatable, Sendable {
     public var value: Double
@@ -12,6 +13,8 @@ public enum UnitConverter {
   /// The converted amount, or nil when the query is not a conversion between known units of
   /// one kind.
   public static func convert(_ query: String) -> Conversion? {
+    var query = Substring(query.trimmingCharacters(in: .whitespaces))
+    if query.hasPrefix("=") { query = query.dropFirst() }
     let words = query.split(separator: " ", omittingEmptySubsequences: true)
     // Search the connector from the right so `5 in to cm` and `5 cm in in` both work.
     for index in words.indices.reversed() where connectors.contains(words[index].lowercased()) {

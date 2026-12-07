@@ -5,9 +5,9 @@
 - Arithmetic shows its result as the first row; ↵ copies it. Supports
   `+ - * / % ^`, parentheses, `pi`, `e`, `sqrt abs round floor ceil ln log sin
   cos tan`. A leading `=` forces it; ↑ on `=` recalls past calculations.
-- Conversions like `5 km to mi`, `100f in c` or `1/2 cup as ml`; ↵ copies the
-  number. Covers length, area, volume, mass, temperature, time, speed, data,
-  energy, pressure and angle.
+- Conversions like `5 km to mi`, `100f in c` or `1/2 cup as ml`, optionally
+  after `=`; ↵ copies the number. Covers length, area, volume, mass,
+  temperature, time, speed, data, energy, pressure and angle.
 - With no matching name and no leading `=`, rows offer the query to modes like
   `define` and `find`, and to "search the web", which opens `search_url`.
 
