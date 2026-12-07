@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
       let db = try Database(path: support.appendingPathComponent("lx.db").path)
       store = try ClipboardStore(
-        db: db, imageDir: support.appendingPathComponent("images"), limit: 200)
+        db: db, imageDir: support.appendingPathComponent("images"), limit: Config().historySize)
       clipboard = ClipboardCommand(store: store)
       settings = SettingsCommand(url: configURL)
       initConfig = InitConfigCommand(url: configURL)
