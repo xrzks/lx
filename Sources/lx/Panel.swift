@@ -207,6 +207,14 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     }
   }
 
+  /// Pastes the clipboard at the end of the query, as ⌘V would after moving there.
+  func pasteIntoQuery() {
+    if field.currentEditor() == nil { makeFirstResponder(field) }
+    guard let editor = field.currentEditor() else { return }
+    editor.selectedRange = NSRange(location: (editor.string as NSString).length, length: 0)
+    editor.paste(nil)
+  }
+
   /// Shows `heading`, like "settings › hotkeys", in place of the query line, until `/` starts
   /// a search; nil brings the query line back. Earlier parts of the path are dim.
   var heading: String? {

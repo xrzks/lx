@@ -23,9 +23,12 @@
   hidden. ↵ follows up,
   `ai` alone shows the last conversation, `ai question` starts a new one. ⌘N
   new conversation, ⌘. stop, ⌘↵ copy answer and close, ⌘T cycle thinking
-  (low, high, max).
+  (low, high, max). ⌘V with an image or image file on the clipboard attaches
+  it to the next question (shrunk to 2048 px), ⇧⌘⌫ drops attached images.
 - `clipboard history [query]`: past clips with a preview. ↵ pastes, ⌘↵ copies,
-  ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ clears all but pinned. `/` searches.
+  ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ clears all but pinned. `/` searches. Opened over
+  `ai`, by its hotkey or a panel hotkey, ↵ pastes into `ai` instead of the
+  app behind, and ⎋ goes back to it.
 - `emoji [name]`: emoji and symbols matched by word prefix, symbol or code
   point (`u+2192`); recent ones first. ↵ pastes, ⌘↵ copies, ⌘L copies the code
   point.

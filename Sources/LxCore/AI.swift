@@ -2,7 +2,8 @@ import Foundation
 
 /// One message of an `ai` conversation, as the chat API sees it.
 public enum ChatMessage: Equatable, Sendable {
-  case user(String)
+  /// The question and any images pasted with it, as PNG or JPEG data.
+  case user(String, images: [Data] = [])
   case assistant(String, calls: [ToolCall] = [])
   case tool(id: String, content: String)
 }
@@ -208,8 +209,14 @@ public struct AI: Sendable {
     var messages: [[String: Any]] = [["role": "system", "content": Self.system(now: now)]]
     for message in history {
       switch message {
-      case .user(let text):
+      case .user(let text, let images) where images.isEmpty:
         messages.append(["role": "user", "content": text])
+      case .user(let text, let images):
+        var parts: [[String: Any]] = images.map {
+          ["type": "image_url", "image_url": ["url": AIImage.dataURL($0)]]
+        }
+        if !text.isEmpty { parts.append(["type": "text", "text": text]) }
+        messages.append(["role": "user", "content": parts])
       case .assistant(let text, let calls):
         var m: [String: Any] = ["role": "assistant", "content": text]
         if !calls.isEmpty {
@@ -415,7 +422,8 @@ public struct AI: Sendable {
       something, you look up what you need on the web, and you answer.
 
       Your only tools are `search`, which searches the web, and `fetch`, which reads
-      a page. You cannot run commands or read the user's files.
+      a page. You cannot run commands or read the user's files. The user may paste
+      images, like screenshots, with a question; a question may be only an image.
 
       Rules:
 

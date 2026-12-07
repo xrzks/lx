@@ -14,7 +14,8 @@ enum Action {
   case copy(String)
   /// Put these objects (rich text, images, file URLs) on the clipboard and close.
   case copyObjects([NSPasteboardWriting])
-  /// Put these objects on the clipboard, close, and paste them into the frontmost app.
+  /// Put these objects on the clipboard, close, and paste them into the frontmost app, or
+  /// back into the `PasteTarget` mode this one was opened over.
   case paste([NSPasteboardWriting])
   /// Open a file, app or URL and close.
   case open(URL)
@@ -38,6 +39,13 @@ enum Action {
   /// Keep the panel while slow work runs, then do what it returns. Closing the panel or
   /// typing drops the result.
   case wait(@MainActor () async -> Action)
+}
+
+/// A mode that takes pastes like an app would: clipboard history opened over it pastes
+/// back into it instead of into the app behind the panel.
+protocol PasteTarget: ModeCommand {
+  /// Takes what is on `pasteboard`, or returns nil to let the query field paste it.
+  func paste(_ pasteboard: NSPasteboard) -> Action?
 }
 
 /// What a mode command shows for its query. The layout follows from the case.

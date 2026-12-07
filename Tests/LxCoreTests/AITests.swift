@@ -1,5 +1,8 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 
 @testable import LxCore
 
@@ -81,6 +84,38 @@ private final class Events: @unchecked Sendable {
     #expect(messages?.map { $0["role"] as? String } == ["system", "user"])
     #expect(fake.sent[0].value(forHTTPHeaderField: "Authorization") == "Bearer k")
     #expect(fake.sent[0].url?.absoluteString == "https://api.deepseek.com/chat/completions")
+  }
+
+  @Test func sendsPastedImages() async throws {
+    let fake = Fake([(200, sse(["A cat."])), (200, sse(["Grey."]))])
+    let png = try #require(AIImage.prepare(testPNG(width: 4, height: 3)))
+    _ = try await ai(fake).answer([.user("what is this", images: [png])], effort: "low") { _ in }
+    let messages = try #require(fake.body(0)["messages"] as? [[String: Any]])
+    let parts = try #require(messages[1]["content"] as? [[String: Any]])
+    #expect(parts.map { $0["type"] as? String } == ["image_url", "text"])
+    let url = (parts[0]["image_url"] as? [String: Any])?["url"] as? String
+    #expect(url == "data:image/png;base64," + png.base64EncodedString())
+    #expect(parts[1]["text"] as? String == "what is this")
+
+    _ = try await ai(fake).answer([.user("", images: [png])], effort: "low") { _ in }
+    let alone = try #require(fake.body(1)["messages"] as? [[String: Any]])
+    #expect((alone[1]["content"] as? [[String: Any]])?.count == 1)
+  }
+
+  @Test func shrinksLargeImages() throws {
+    let small = try #require(AIImage.prepare(testPNG(width: 300, height: 100), maxSide: 60))
+    let source = try #require(CGImageSourceCreateWithData(small as CFData, nil))
+    let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    #expect(image.width == 60)
+    #expect(image.height == 20)
+    #expect(AIImage.prepare(Data("not an image".utf8)) == nil)
+  }
+
+  @Test func readsImageTypes() {
+    #expect(AIImage.mime(Data([0xFF, 0xD8, 0xFF, 0xE0])) == "image/jpeg")
+    #expect(AIImage.mime(Data("GIF89a".utf8)) == "image/gif")
+    #expect(AIImage.mime(Data("RIFF\0\0\0\0WEBPVP8 ".utf8)) == "image/webp")
+    #expect(AIImage.mime(Data([0x89, 0x50, 0x4E, 0x47])) == "image/png")
   }
 
   @Test func runsToolsThenAnswers() async throws {
@@ -167,4 +202,18 @@ private final class Events: @unchecked Sendable {
     #expect(cut.count < 200)
     #expect(AI.truncate("short", budget: 100) == "short")
   }
+}
+
+/// A plain grey PNG of the given size.
+private func testPNG(width: Int, height: Int) -> Data {
+  let context = CGContext(
+    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+  context.setFillColor(gray: 0.5, alpha: 1)
+  context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+  let out = NSMutableData()
+  let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil)!
+  CGImageDestinationAddImage(dest, context.makeImage()!, nil)
+  CGImageDestinationFinalize(dest)
+  return out as Data
 }

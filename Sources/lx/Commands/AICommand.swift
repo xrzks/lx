@@ -1,14 +1,21 @@
 import AppKit
 import LxCore
+import UniformTypeIdentifiers
 
 /// `ai [question]`: asks DeepSeek, which may only search and read the web, and shows its
 /// answer as it comes in. ↵ in the mode sends a follow-up in the same conversation; it lasts
 /// until ⌘N or `ai question` from the launcher starts a new one. ⌘T cycles how hard it
-/// thinks, low unless changed, back to low with each new conversation.
-final class AICommand: ModeCommand {
+/// thinks, low unless changed, back to low with each new conversation. ⌘V with an image on
+/// the clipboard, or ↵ on one in clipboard history opened over `ai`, attaches it to the
+/// next question.
+final class AICommand: PasteTarget {
   let id = "ai"
   let name = "ai"
-  var prompt: String { effort == "low" ? "ai ›" : "ai \(effort) ›" }
+  var prompt: String {
+    var prompt = effort == "low" ? "ai" : "ai \(effort)"
+    if !images.isEmpty { prompt += " +\(images.count) image\(images.count == 1 ? "" : "s")" }
+    return prompt + " ›"
+  }
   let placeholder = "ask, ↵ sends"
   private(set) lazy var icon: NSImage? = Icon.symbol("sparkles")
 
@@ -17,7 +24,9 @@ final class AICommand: ModeCommand {
   /// Called once the API key is found, so hotkeys and aliases naming `ai` check out.
   var onAvailable: (() -> Void)?
 
-  private var turns: [(question: String, answer: String)] = []
+  private var turns: [(question: String, images: Int, answer: String)] = []
+  /// Pasted images waiting for the next question.
+  private var images: [Data] = []
   /// What the model has seen so far, for a follow-up to continue.
   private var history: [ChatMessage] = []
   /// What the running answer is doing, like `searching swift 6`, until text arrives.
@@ -67,7 +76,7 @@ final class AICommand: ModeCommand {
 
   func submit(_ query: String, row: Int) -> Action {
     let question = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !question.isEmpty, job == nil else { return .stay }
+    guard !question.isEmpty || !images.isEmpty, job == nil else { return .stay }
     ask(question)
     return .setQuery("")
   }
@@ -80,6 +89,19 @@ final class AICommand: ModeCommand {
         self?.effort = next
         return .refresh
       })
+    if Self.hasImage(.general) {
+      actions.append(
+        CommandAction(title: "paste image", key: .command("v")) { [weak self] in
+          self?.paste(.general) ?? .stay
+        })
+    }
+    if !images.isEmpty {
+      actions.append(
+        CommandAction(title: "drop images", key: .shiftCommand("⌫")) { [weak self] in
+          self?.images = []
+          return .refresh
+        })
+    }
     if let answer = turns.last?.answer, !answer.isEmpty {
       actions.append(CommandAction(title: "copy answer", key: .command("↵")) { .copy(answer) })
     }
@@ -105,6 +127,10 @@ final class AICommand: ModeCommand {
     var runs: [TextRun] = []
     for (n, turn) in turns.enumerated() {
       runs.append(TextRun((n > 0 ? "\n\n" : "") + "› ", .dim))
+      if turn.images > 0 {
+        let label = "[\(turn.images) image\(turn.images == 1 ? "" : "s")]"
+        runs.append(TextRun(turn.question.isEmpty ? label : label + " ", .dim))
+      }
       runs.append(TextRun(turn.question + "\n\n", .bold))
       runs += turn.answer.isEmpty ? [TextRun(status ?? "…", .dim)] : Markdown.render(turn.answer)
     }
@@ -117,18 +143,52 @@ final class AICommand: ModeCommand {
     generation += 1
     turns = []
     history = []
+    images = []
     status = nil
     effort = "low"
+  }
+
+  /// Takes the clipboard's image, if it has one; else the text field pastes as usual.
+  func paste(_ pasteboard: NSPasteboard) -> Action? {
+    guard let data = Self.image(pasteboard) else { return nil }
+    guard let png = AIImage.prepare(data) else { return .flash("can't read the image") }
+    images.append(png)
+    return .refresh
+  }
+
+  private static func hasImage(_ pasteboard: NSPasteboard) -> Bool {
+    pasteboard.availableType(from: [.png, .tiff]) != nil || imageFile(pasteboard) != nil
+  }
+
+  /// Image data, or an image file copied in Finder.
+  private static func image(_ pasteboard: NSPasteboard) -> Data? {
+    if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
+      return data
+    }
+    return imageFile(pasteboard).flatMap { try? Data(contentsOf: $0) }
+  }
+
+  private static func imageFile(_ pasteboard: NSPasteboard) -> URL? {
+    let urls =
+      pasteboard.readObjects(
+        forClasses: [NSURL.self],
+        options: [
+          .urlReadingFileURLsOnly: true,
+          .urlReadingContentsConformToTypes: [UTType.image.identifier],
+        ]) as? [URL]
+    return urls?.first
   }
 
   private func ask(_ question: String) {
     guard let ai else { return }
     let index = turns.count
-    turns.append((question, ""))
+    let images = self.images
+    self.images = []
+    turns.append((question, images.count, ""))
     status = nil
     generation += 1
     let generation = generation
-    let asked = history + [.user(question)]
+    let asked = history + [.user(question, images: images)]
     let effort = effort
     // lx's commands live as long as the app, so holding self costs nothing.
     job = Task { [self] in
