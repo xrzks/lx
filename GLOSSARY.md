@@ -30,6 +30,8 @@ differ.
 - **spinner**: at the end of the query line while slow work runs, or while a
   mode works on its own, like `ai` receiving an answer (`busy`).
 - **flash**: text shown a moment before the panel closes, to confirm something.
+- **toast**: a line at the bottom of the screen that fades out on its own,
+  confirming work done without the panel, like `ocr`'s copy. Takes no focus.
 - **problem row**: the first launcher row, showing a broken config.
 - **collapse**: the panel shrinking to just the query line when there is nothing
   to show.

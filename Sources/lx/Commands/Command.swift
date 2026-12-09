@@ -36,6 +36,9 @@ enum Action {
   case show(String)
   /// Show the text a moment, then close, e.g. to confirm something done.
   case flash(String)
+  /// Do `after`, then confirm with the text in a toast outside the panel, which takes no
+  /// focus; e.g. `.toast("copied", after: .copy(text))`.
+  indirect case toast(String, after: Action = .close)
   /// Keep the panel while slow work runs, then do what it returns. Closing the panel or
   /// typing drops the result.
   case wait(@MainActor () async -> Action)

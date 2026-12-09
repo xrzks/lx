@@ -17,6 +17,14 @@ import Testing
     #expect(ScreenText.nothing.text == nil)
   }
 
+  @Test func summarises() {
+    #expect(ScreenText.codes(["a"]).summary == "copied QR code")
+    #expect(ScreenText.codes(["a", "b"]).summary == "copied 2 QR codes")
+    #expect(ScreenText.lines(["a"]).summary == "copied 1 line")
+    #expect(ScreenText.lines(["a", "b"]).summary == "copied 2 lines")
+    #expect(ScreenText.nothing.summary == "no text found")
+  }
+
   @Test func readsText() async throws {
     let url = try write(textImage(["Hello world", "Second line"]))
     let found = try await ScreenText.read(url)

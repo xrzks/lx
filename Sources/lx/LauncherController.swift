@@ -29,6 +29,7 @@ final class LauncherController {
   }
 
   let panel = Panel(size: NSSize(width: 680, height: 380))
+  private let toast = Toast()
   private let frecency: Frecency
   private let queryHistory: QueryHistory
   private var historyCursor = HistoryCursor()
@@ -285,6 +286,9 @@ final class LauncherController {
         let next = await work()
         self?.performHidden(next)
       }
+    case .toast(let text, let after):
+      performHidden(after)
+      toast.show(text)
     case .show, .flash:
       enterSearch()
       perform(action)
@@ -524,6 +528,9 @@ final class LauncherController {
         guard !Task.isCancelled, let self, self.panel.isVisible else { return }
         self.perform(action)
       }
+    case .toast(let text, let after):
+      perform(after)
+      toast.show(text)
     case .background(let work):
       dismiss()
       performHidden(.background(work))
