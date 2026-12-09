@@ -20,8 +20,8 @@ import Testing
   @Test func summarises() {
     #expect(ScreenText.codes(["a"]).summary == "copied QR code")
     #expect(ScreenText.codes(["a", "b"]).summary == "copied 2 QR codes")
-    #expect(ScreenText.lines(["a"]).summary == "copied 1 line")
-    #expect(ScreenText.lines(["a", "b"]).summary == "copied 2 lines")
+    #expect(ScreenText.lines(["a"]).summary == "copied 1 char")
+    #expect(ScreenText.lines(["ab", "c"]).summary == "copied 4 chars")
     #expect(ScreenText.nothing.summary == "no text found")
   }
 
