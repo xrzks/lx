@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var initConfig: InitConfigCommand!
   private let timers = Timers()
   private var timerMenu: TimerMenu!
+  private let keepAwake = KeepAwake()
   private var ai: AICommand!
   /// A hotkey is being recorded in settings, so lx's own hotkeys stay unregistered.
   private var recording = false
@@ -44,7 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         commands: builtInCommands(
           clipboard: clipboard,
           emoji: EmojiCommand(history: try QueryHistory(db: db, table: "emoji", limit: 50)),
-          settings: settings, initConfig: initConfig, timer: timerCommand, ai: ai))
+          settings: settings, initConfig: initConfig, timer: timerCommand,
+          keepAwake: KeepAwakeCommand(awake: keepAwake), ai: ai))
       timerMenu.onTick = { [weak self] in self?.launcher.refresh(timerCommand) }
       ai.onChange = { [weak self] in self?.launcher.refresh(ai) }
       ai.columns = { [weak self] in self?.launcher.panel.detailColumns ?? .max }
@@ -81,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     launcher.forgetMissing()
     // Timers outlast lx, so one started before a restart still counts down.
     Task { await timers.reload() }
+    keepAwake.start()
     let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.checkConfig() }
     RunLoop.main.add(timer, forMode: .common)
     configTimer = timer

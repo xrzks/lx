@@ -842,3 +842,13 @@ import Testing
     #expect(Countdown.clock(-3) == "0:00")
   }
 }
+
+@Suite struct SleepSettingTests {
+  @Test func readsDisableSleep() {
+    let header = "System-wide power settings:\n"
+    let rest = "Currently in use:\n standby              1\n sleep                1\n"
+    #expect(SleepSetting.disabled(inPmset: header + " SleepDisabled\t\t1\n" + rest))
+    #expect(!SleepSetting.disabled(inPmset: header + " SleepDisabled\t\t0\n" + rest))
+    #expect(!SleepSetting.disabled(inPmset: header + rest))
+  }
+}

@@ -42,6 +42,11 @@
 - `timer [duration] [label]`: e.g. `timer 10m tea` or `1h30m`; a bare number is
   minutes. Notifies when done, even if lx quit. The menu bar counts down the
   soonest; `timer` alone lists them, ⌘⌫ cancels.
+- `keep awake`: toggles `pmset disablesleep`, so the Mac stays awake even with
+  the lid closed, until you toggle it off (it outlasts lx). A toast
+  confirms; while on, a cup sits in the menu bar and its menu turns it off.
+  Needs a sudoers rule like `you ALL=(root) NOPASSWD: /usr/bin/pmset
+  disablesleep 1, /usr/bin/pmset disablesleep 0`.
 - `ocr`: select a screen region (space picks a window, ⎋ cancels); its text is
   copied and a toast at the bottom of the screen confirms it. If the region
   holds a QR code, only the code's contents are copied, never the text.

@@ -192,11 +192,12 @@ struct InlineResult {
 /// (like clipboard history, which keeps a store) are built by the app and passed in.
 @MainActor func builtInCommands(
   clipboard: ClipboardCommand, emoji: EmojiCommand, settings: SettingsCommand,
-  initConfig: InitConfigCommand, timer: TimerCommand, ai: AICommand
+  initConfig: InitConfigCommand, timer: TimerCommand, keepAwake: KeepAwakeCommand,
+  ai: AICommand
 ) -> [Command] {
   [
     DefineCommand(), FindCommand(), ai, clipboard, emoji, settings, initConfig, KillCommand(),
-    TranslateCommand(), timer, OCRCommand(), QuitCommand(),
+    TranslateCommand(), timer, keepAwake, OCRCommand(), QuitCommand(),
   ]
 }
 
