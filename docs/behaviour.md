@@ -40,8 +40,9 @@
 - `kill [name]`: running apps; ↵ quits, ⌘↵ force quits. `kill :3000` lists
   processes on that TCP port; ↵ SIGTERM, ⌘↵ SIGKILL.
 - `timer [duration] [label]`: e.g. `timer 10m tea` or `1h30m`; a bare number is
-  minutes. Notifies when done, even if lx quit. The menu bar counts down the
-  soonest; `timer` alone lists them, ⌘⌫ cancels.
+  minutes. A time of day instead (`14:30`, `2pm`, `at 7:15am`) sets an alarm for
+  its next occurrence. Notifies when done, even if lx quit. The menu bar counts
+  down the soonest; `timer` alone lists them, ⌘⌫ cancels.
 - `keep awake`: toggles `pmset disablesleep`, so the Mac stays awake even with
   the lid closed, until you toggle it off (it outlasts lx). A toast
   confirms; while on, a cup sits in the menu bar and its menu turns it off.

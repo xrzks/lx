@@ -1,13 +1,17 @@
 import Foundation
 
-/// A timer typed in the launcher, like `10m tea`.
+/// A timer typed in the launcher, like `10m tea`, or an alarm like `14:30 tea`.
 public struct TimerSpec: Equatable, Sendable {
+  /// For an alarm, the seconds left as of parsing.
   public let seconds: Int
   public let label: String
+  /// When an alarm goes off; nil for a plain timer.
+  public let until: Date?
 
-  public init(seconds: Int, label: String) {
+  public init(seconds: Int, label: String, until: Date? = nil) {
     self.seconds = seconds
     self.label = label
+    self.until = until
   }
 }
 
@@ -21,8 +25,13 @@ public enum Countdown {
   /// Reads a duration from the start of `text` and takes the rest as the label: `10m tea`,
   /// `1h30m`, `1h 30m`, `10 min`, `1.5h`. A bare number means minutes, or the next smaller
   /// unit after one, so `1h30` and `1m 30` work too. nil without a duration of at least 1s.
-  public static func parse(_ text: String) -> TimerSpec? {
+  /// A time of day instead, like `14:30`, `2pm`, `2:30 pm` or `at 7am`, makes an alarm for
+  /// its next occurrence after `now`.
+  public static func parse(
+    _ text: String, now: Date = Date(), calendar: Calendar = .current
+  ) -> TimerSpec? {
     let words = text.split(whereSeparator: \.isWhitespace)
+    if let alarm = alarm(words, text: text, now: now, calendar: calendar) { return alarm }
     var total = 0.0
     var bare = 60
     var index = 0
@@ -54,12 +63,67 @@ public enum Countdown {
     return parts.isEmpty ? "0s" : parts.joined(separator: " ")
   }
 
+  /// A time of day in 24-hour form, like `14:30`.
+  public static func time(_ date: Date, calendar: Calendar = .current) -> String {
+    let parts = calendar.dateComponents([.hour, .minute], from: date)
+    return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+  }
+
   /// Time left on a clock, like `4:05` or `1:02:03`; never negative.
   public static func clock(_ seconds: Int) -> String {
     let s = max(0, seconds)
     let (h, m, rest) = (s / 3600, s % 3600 / 60, s % 60)
     return h > 0
       ? String(format: "%d:%02d:%02d", h, m, rest) : String(format: "%d:%02d", m, rest)
+  }
+
+  /// An alarm if `words` start with a time of day, optionally after `at`.
+  private static func alarm(
+    _ words: [Substring], text: String, now: Date, calendar: Calendar
+  ) -> TimerSpec? {
+    var index = words.first?.lowercased() == "at" ? 1 : 0
+    guard index < words.count else { return nil }
+    var word = words[index].lowercased()
+    index += 1
+    if index < words.count, ["am", "pm"].contains(words[index].lowercased()) {
+      word += words[index].lowercased()
+      index += 1
+    }
+    guard let (hour, minute) = timeOfDay(word),
+      let until = calendar.nextDate(
+        after: now, matching: DateComponents(hour: hour, minute: minute, second: 0),
+        matchingPolicy: .nextTime)
+    else { return nil }
+    let label =
+      index < words.count
+      ? String(text[words[index].startIndex...]).trimmingCharacters(in: .whitespaces) : ""
+    return TimerSpec(
+      seconds: Int(until.timeIntervalSince(now).rounded(.up)), label: label, until: until)
+  }
+
+  /// Hour and minute in `14:30`, `2pm` or `2:30pm`.
+  private static func timeOfDay(_ word: String) -> (Int, Int)? {
+    var rest = Substring(word)
+    var meridiem: String?
+    if let suffix = ["am", "pm"].first(where: { rest.hasSuffix($0) }) {
+      meridiem = suffix
+      rest = rest.dropLast(2)
+    }
+    let parts = rest.split(separator: ":", omittingEmptySubsequences: false)
+    guard (1...2).contains(parts.count), parts.count == 2 || meridiem != nil,
+      parts.allSatisfy({
+        !$0.isEmpty && $0.count <= 2 && $0.allSatisfy { $0.isASCII && $0.isNumber }
+      }),
+      parts.count == 1 || parts[1].count == 2,
+      var hour = Int(parts[0]), let minute = parts.count == 2 ? Int(parts[1]) : 0,
+      (0..<60).contains(minute)
+    else { return nil }
+    if let meridiem {
+      guard (1...12).contains(hour) else { return nil }
+      hour = hour % 12 + (meridiem == "pm" ? 12 : 0)
+    }
+    guard (0..<24).contains(hour) else { return nil }
+    return (hour, minute)
   }
 
   private static func isNumeric(_ c: Character) -> Bool { c.isASCII && (c.isNumber || c == ".") }

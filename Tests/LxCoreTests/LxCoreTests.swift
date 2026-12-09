@@ -833,6 +833,34 @@ import Testing
     #expect(Countdown.parse("10x") == nil)
   }
 
+  @Test func parsesAlarms() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Zurich")!
+    let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 13))!
+    func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+      calendar.date(
+        from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    func parse(_ text: String) -> TimerSpec? { Countdown.parse(text, now: now, calendar: calendar) }
+    #expect(parse("14:30 tea") == TimerSpec(seconds: 5400, label: "tea", until: at(9, 14, 30)))
+    #expect(parse("2pm")?.until == at(9, 14, 0))
+    #expect(
+      parse("2:30 PM call mom") == TimerSpec(seconds: 5400, label: "call mom", until: at(9, 14, 30))
+    )
+    #expect(parse("at 7am")?.until == at(10, 7, 0))
+    #expect(parse("12am")?.until == at(10, 0, 0))
+    #expect(parse("12pm")?.until == at(10, 12, 0))
+    #expect(parse("13:00")?.until == at(10, 13, 0))
+    #expect(parse("0:05")?.until == at(10, 0, 5))
+    #expect(parse("25:00") == nil)
+    #expect(parse("13pm") == nil)
+    #expect(parse("14:3") == nil)
+    #expect(parse("at") == nil)
+    #expect(parse("14 tea") == TimerSpec(seconds: 840, label: "tea"))
+    #expect(Countdown.time(at(9, 14, 30), calendar: calendar) == "14:30")
+    #expect(Countdown.time(at(10, 7, 5), calendar: calendar) == "07:05")
+  }
+
   @Test func formats() {
     #expect(Countdown.format(5400) == "1h 30m")
     #expect(Countdown.format(45) == "45s")

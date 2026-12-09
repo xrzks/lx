@@ -58,18 +58,28 @@ final class Timers {
     guard let center else { return "timers need lx.app, see Install" }
     let allowed = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
     guard allowed else { return "allow notifications for lx in System Settings → Notifications" }
+    // An alarm counts from now, not from when it was typed, and is named by its time.
+    var seconds = spec.seconds
+    var label = spec.label
     let content = UNMutableNotificationContent()
-    content.title = spec.label.isEmpty ? "timer" : spec.label
-    content.body = "\(Countdown.format(spec.seconds)) timer is up"
+    if let until = spec.until {
+      seconds = max(1, Int(until.timeIntervalSinceNow.rounded(.up)))
+      let time = Countdown.time(until)
+      if label.isEmpty { label = time }
+      content.body = "it's \(time)"
+    } else {
+      content.body = "\(Countdown.format(seconds)) timer is up"
+    }
+    content.title = label.isEmpty ? "timer" : label
     content.sound = .default
     content.userInfo = [
-      "label": spec.label, "seconds": spec.seconds,
-      "end": Date().addingTimeInterval(TimeInterval(spec.seconds)).timeIntervalSince1970,
+      "label": label, "seconds": seconds,
+      "end": Date().addingTimeInterval(TimeInterval(seconds)).timeIntervalSince1970,
     ]
     let request = UNNotificationRequest(
       identifier: Self.prefix + UUID().uuidString, content: content,
       trigger: UNTimeIntervalNotificationTrigger(
-        timeInterval: TimeInterval(spec.seconds), repeats: false))
+        timeInterval: TimeInterval(seconds), repeats: false))
     do {
       try await center.add(request)
     } catch {
