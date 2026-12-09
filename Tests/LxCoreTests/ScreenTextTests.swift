@@ -11,10 +11,8 @@ import Testing
     #expect(ScreenText.pick(codes: [""], lines: [" "]) == .nothing)
   }
 
-  @Test func summarises() {
-    #expect(ScreenText.codes(["a"]).summary == "copied QR code")
-    #expect(ScreenText.codes(["a", "b"]).summary == "copied 2 QR codes")
-    #expect(ScreenText.lines(["a"]).summary == "copied 1 line")
+  @Test func joinsLines() {
+    #expect(ScreenText.codes(["a", "b"]).text == "a\nb")
     #expect(ScreenText.lines(["a", "b"]).text == "a\nb")
     #expect(ScreenText.nothing.text == nil)
   }

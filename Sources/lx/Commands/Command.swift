@@ -10,8 +10,8 @@ enum Action {
   case close
   /// Keep the panel open as it is.
   case stay
-  /// Put the text on the clipboard and close, after flashing `flash` if given.
-  case copy(String, flash: String? = nil)
+  /// Put the text on the clipboard and close.
+  case copy(String)
   /// Put these objects (rich text, images, file URLs) on the clipboard and close.
   case copyObjects([NSPasteboardWriting])
   /// Put these objects on the clipboard, close, and paste them into the frontmost app, or

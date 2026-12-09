@@ -285,9 +285,6 @@ final class LauncherController {
         let next = await work()
         self?.performHidden(next)
       }
-    case .copy(let text, let flash?):
-      perform(.copy(text))
-      performHidden(.flash(flash))
     case .show, .flash:
       enterSearch()
       perform(action)
@@ -446,10 +443,10 @@ final class LauncherController {
       dismiss()
     case .stay:
       break
-    case .copy(let text, let flash):
+    case .copy(let text):
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(text, forType: .string)
-      if let flash { perform(.flash(flash)) } else { dismiss() }
+      dismiss()
     case .copyObjects(let objects):
       if !objects.isEmpty {
         NSPasteboard.general.clearContents()

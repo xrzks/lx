@@ -43,7 +43,8 @@
   minutes. Notifies when done, even if lx quit. The menu bar counts down the
   soonest; `timer` alone lists them, ⌘⌫ cancels.
 - `ocr`: select a screen region (space picks a window, ⎋ cancels); its text is
-  copied, or the contents of the QR codes in it instead. Recognised on-device
+  copied silently, or the contents of the QR codes in it instead; "no text
+  found" flashes if there is neither. Recognised on-device
   with Vision. Needs Screen Recording permission; lx asks the first time and
   needs a restart once granted.
 - `init config`: writes a starter `config.toml` (never overwrites) and opens it.

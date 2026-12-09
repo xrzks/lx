@@ -2,7 +2,7 @@ import AppKit
 import LxCore
 
 /// `ocr`: select a screen region with the system crosshair and copy its text, or the payload
-/// of the QR codes in it. ⎋ in the crosshair cancels quietly.
+/// of the QR codes in it, without showing the panel. ⎋ in the crosshair cancels quietly.
 final class OCRCommand: Command {
   let id = "ocr"
   let name = "ocr"
@@ -35,8 +35,8 @@ final class OCRCommand: Command {
     }
     do {
       let found = try await ScreenText.read(url)
-      guard let text = found.text else { return .flash(found.summary) }
-      return .copy(text, flash: found.summary)
+      guard let text = found.text else { return .flash("no text found") }
+      return .copy(text)
     } catch {
       return .show("ocr failed: \(error.localizedDescription)")
     }

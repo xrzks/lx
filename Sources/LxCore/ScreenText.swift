@@ -37,13 +37,4 @@ public enum ScreenText: Equatable, Sendable {
     case .nothing: nil
     }
   }
-
-  /// A short confirmation, like "copied 12 lines".
-  public var summary: String {
-    switch self {
-    case .codes(let codes): codes.count == 1 ? "copied QR code" : "copied \(codes.count) QR codes"
-    case .lines(let lines): lines.count == 1 ? "copied 1 line" : "copied \(lines.count) lines"
-    case .nothing: "no text found"
-    }
-  }
 }
