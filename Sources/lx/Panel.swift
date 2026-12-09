@@ -112,6 +112,12 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
       if commandHeld != oldValue { updateHints() }
     }
   }
+  /// Shows the hints once ⌘ has been held alone for `hintDelay`, so chords like ⌘K
+  /// don't flash them.
+  private var hintTimer: Timer?
+  /// ⌘ took part in a chord since it went down; no hints until it is released.
+  private var chordUsed = false
+  private static let hintDelay: TimeInterval = 0.3
   private let size: NSSize
   private static let queryHeight: CGFloat = 52
 
@@ -376,7 +382,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     }
     layoutPanel()
     // ⌘ may still be down from the hotkey; hints wait for it to be pressed again.
-    commandHeld = false
+    resetHints(chordUsed: NSEvent.modifierFlags.contains(.command))
     makeKeyAndOrderFront(nil)
     makeFirstResponder(field)
   }
@@ -384,7 +390,7 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   func dismiss() {
     closeMenu()
     busy = false
-    commandHeld = false
+    resetHints(chordUsed: false)
     orderOut(nil)
     onDismiss?()
   }
@@ -656,8 +662,10 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
   /// fields handle it themselves, so an input method can still cancel its composition.
   override func sendEvent(_ event: NSEvent) {
     let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-    if event.type == .flagsChanged {
-      commandHeld = event.modifierFlags.intersection(Self.chordFlags) == .command
+    if event.type == .flagsChanged { modifiersChanged(event.modifierFlags) }
+    if event.type == .keyDown, mods.contains(.command) {
+      chordUsed = true
+      cancelHintTimer()
     }
     if event.type == .keyDown, !mods.isDisjoint(with: [.command, .option, .control]),
       onRecord?(event) == true || onHotkey?(event) == true
@@ -792,6 +800,36 @@ final class Panel: NSPanel, NSWindowDelegate, NSTextFieldDelegate, NSTableViewDa
     let offset = row - firstVisibleRow
     guard commandHeld, !menuOpen, (0..<9).contains(offset) else { return rows[row].hint }
     return "⌘\(offset + 1)"
+  }
+
+  /// Starts the hint delay when ⌘ alone goes down, hides the hints otherwise.
+  private func modifiersChanged(_ flags: NSEvent.ModifierFlags) {
+    if !flags.contains(.command) { chordUsed = false }
+    guard flags.intersection(Self.chordFlags) == .command, !chordUsed else {
+      cancelHintTimer()
+      commandHeld = false
+      return
+    }
+    guard !commandHeld, hintTimer == nil else { return }
+    let timer = Timer(timeInterval: Self.hintDelay, repeats: false) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.hintTimer = nil
+        self?.commandHeld = true
+      }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    hintTimer = timer
+  }
+
+  private func cancelHintTimer() {
+    hintTimer?.invalidate()
+    hintTimer = nil
+  }
+
+  private func resetHints(chordUsed: Bool) {
+    cancelHintTimer()
+    self.chordUsed = chordUsed
+    commandHeld = false
   }
 
   /// Redraws the hints of every loaded row, e.g. when ⌘ goes down or up.
