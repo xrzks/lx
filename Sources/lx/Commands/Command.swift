@@ -10,8 +10,8 @@ enum Action {
   case close
   /// Keep the panel open as it is.
   case stay
-  /// Put the text on the clipboard and close.
-  case copy(String)
+  /// Put the text on the clipboard and close, after flashing `flash` if given.
+  case copy(String, flash: String? = nil)
   /// Put these objects (rich text, images, file URLs) on the clipboard and close.
   case copyObjects([NSPasteboardWriting])
   /// Put these objects on the clipboard, close, and paste them into the frontmost app, or
@@ -39,6 +39,9 @@ enum Action {
   /// Keep the panel while slow work runs, then do what it returns. Closing the panel or
   /// typing drops the result.
   case wait(@MainActor () async -> Action)
+  /// Close the panel and run slow work without it, like a screen capture; the panel opens
+  /// again only to show what it returns.
+  case background(@MainActor () async -> Action)
 }
 
 /// What a mode command shows for its query. The layout follows from the case.
@@ -190,7 +193,7 @@ struct InlineResult {
 ) -> [Command] {
   [
     DefineCommand(), FindCommand(), ai, clipboard, emoji, settings, initConfig, KillCommand(),
-    TranslateCommand(), timer, QuitCommand(),
+    TranslateCommand(), timer, OCRCommand(), QuitCommand(),
   ]
 }
 

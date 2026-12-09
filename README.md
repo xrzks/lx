@@ -2,7 +2,7 @@
 
 `lx` is a keyboard launcher for macOS. Open apps, files and quicklinks, run
 your scripts, dig through clipboard history, look up or translate words, grab
-emoji, or ask an AI that can search the web.
+emoji, copy text off the screen, or ask an AI that can search the web.
 
 It stays out of sight: no Dock icon, no menu bar icon unless a timer is
 running, just a text-only panel in Iosevka Term.
@@ -31,8 +31,8 @@ Shortcuts → Spotlight.
 | ↑ ↓  | move the selection; ↑ on an empty query recalls history  |
 
 Commands: `define`, `find`, `ai`, `translate`, `clipboard history`, `emoji`,
-`kill`, `timer`, `lx settings`, `init config`, `quit lx`, your quicklinks and
-scripts. It also calculates and converts units. See
+`kill`, `timer`, `ocr`, `lx settings`, `init config`, `quit lx`, your quicklinks
+and scripts. It also calculates and converts units. See
 [docs/behaviour.md](docs/behaviour.md) for details.
 
 ## Options

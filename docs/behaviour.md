@@ -42,6 +42,10 @@
 - `timer [duration] [label]`: e.g. `timer 10m tea` or `1h30m`; a bare number is
   minutes. Notifies when done, even if lx quit. The menu bar counts down the
   soonest; `timer` alone lists them, ⌘⌫ cancels.
+- `ocr`: select a screen region (space picks a window, ⎋ cancels); its text is
+  copied, or the contents of the QR codes in it instead. Recognised on-device
+  with Vision. Needs Screen Recording permission; lx asks the first time and
+  needs a restart once granted.
 - `init config`: writes a starter `config.toml` (never overwrites) and opens it.
 - `<keyword> [query]`: opens a `[quicklinks]` URL with the query in `{query}`.
 

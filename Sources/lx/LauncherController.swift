@@ -280,11 +280,14 @@ final class LauncherController {
       return
     }
     switch action {
-    case .wait(let work):
+    case .wait(let work), .background(let work):
       Task { [weak self] in
         let next = await work()
         self?.performHidden(next)
       }
+    case .copy(let text, let flash?):
+      perform(.copy(text))
+      performHidden(.flash(flash))
     case .show, .flash:
       enterSearch()
       perform(action)
@@ -443,10 +446,10 @@ final class LauncherController {
       dismiss()
     case .stay:
       break
-    case .copy(let text):
+    case .copy(let text, let flash):
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(text, forType: .string)
-      dismiss()
+      if let flash { perform(.flash(flash)) } else { dismiss() }
     case .copyObjects(let objects):
       if !objects.isEmpty {
         NSPasteboard.general.clearContents()
@@ -524,6 +527,9 @@ final class LauncherController {
         guard !Task.isCancelled, let self, self.panel.isVisible else { return }
         self.perform(action)
       }
+    case .background(let work):
+      dismiss()
+      performHidden(.background(work))
     }
   }
 
