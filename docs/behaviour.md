@@ -26,6 +26,12 @@
   (low, high, max). ⌘V with an image or image file on the clipboard attaches
   it to the next question (shrunk to 2048 px), ⇧⌘⌫ drops attached images;
   images pasted from clipboard history attach the same way.
+- `translate [from] <to>`: translates the text you type on-device with Apple
+  Translation, as you type. Languages are codes (`de`, `pt-PT`); one is the
+  target and the source is detected. With two, text already in the target goes
+  the other way. `translate` alone takes the languages at the start of the
+  query, like `en de Krankenhaus`. ↵ pastes, ⌘↵ copies. A language that isn't
+  downloaded says so, and ↵ opens Language & Region to add it.
 - `clipboard history [query]`: past clips with a preview. ↵ pastes, ⌘↵ copies,
   ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ clears all but pinned. `/` searches.
 - `emoji [name]`: emoji and symbols matched by word prefix, symbol or code

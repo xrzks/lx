@@ -12,7 +12,7 @@ install: build
     cp Info.plist {{app}}/Contents/Info.plist
     mkdir -p {{app}}/Contents/Resources
     xcrun actool assets/AppIcon.icon --compile {{app}}/Contents/Resources \
-        --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
+        --platform macosx --minimum-deployment-target 26.0 --app-icon AppIcon \
         --output-partial-info-plist /dev/null >/dev/null
     codesign --force --sign - {{app}}
     pkill -x lx || true

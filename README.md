@@ -1,8 +1,8 @@
 # lx
 
 `lx` is a keyboard launcher for macOS. Open apps, files and quicklinks, run
-your scripts, dig through clipboard history, look up words, grab emoji, or ask
-an AI that can search the web.
+your scripts, dig through clipboard history, look up or translate words, grab
+emoji, or ask an AI that can search the web.
 
 It stays out of sight: no Dock icon, no menu bar icon unless a timer is
 running, just a text-only panel in Iosevka Term.
@@ -14,7 +14,7 @@ just install
 ```
 
 This builds a release binary, wraps it in `~/Applications/lx.app` (ad-hoc
-signed) and starts it. Requires Xcode 26 or newer and macOS 14 or newer. To use
+signed) and starts it. Requires Xcode 26 or newer and macOS 26 or newer. To use
 ⌘Space, turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard
 Shortcuts → Spotlight.
 
@@ -30,9 +30,9 @@ Shortcuts → Spotlight.
 | ⌘1–9 | select the nth row; holding ⌘ shows the numbers          |
 | ↑ ↓  | move the selection; ↑ on an empty query recalls history  |
 
-Commands: `define`, `find`, `ai`, `clipboard history`, `emoji`, `kill`,
-`timer`, `lx settings`, `init config`, `quit lx`, your quicklinks and scripts.
-It also calculates and converts units. See
+Commands: `define`, `find`, `ai`, `translate`, `clipboard history`, `emoji`,
+`kill`, `timer`, `lx settings`, `init config`, `quit lx`, your quicklinks and
+scripts. It also calculates and converts units. See
 [docs/behaviour.md](docs/behaviour.md) for details.
 
 ## Options

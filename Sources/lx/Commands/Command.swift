@@ -190,7 +190,7 @@ struct InlineResult {
 ) -> [Command] {
   [
     DefineCommand(), FindCommand(), ai, clipboard, emoji, settings, initConfig, KillCommand(),
-    timer, QuitCommand(),
+    TranslateCommand(), timer, QuitCommand(),
   ]
 }
 

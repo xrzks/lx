@@ -220,10 +220,11 @@ final class LauncherController {
     switch item {
     case .app(let app): perform(.open(URL(fileURLWithPath: app.path)))
     case .command(let command as ModeCommand, let argument):
+      // Through `run`, which may take its own arguments, like `translate`'s languages.
       if !inPanel {
-        open(command, query: argument)
+        performHidden(command.run(argument))
       } else if mode !== command {
-        perform(.enter(command, query: argument))
+        perform(command.run(argument))
       }
     case .command(let command, let argument): performHidden(command.run(argument))
     case .inline: break
