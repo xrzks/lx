@@ -34,8 +34,6 @@ enum Action {
   case setQuery(String)
   /// Show the text in the panel; typing goes back to the results.
   case show(String)
-  /// Show the text a moment, then close, e.g. to confirm something done.
-  case flash(String)
   /// Do `after`, then confirm with the text in a toast outside the panel, which takes no
   /// focus; e.g. `.toast("copied", after: .copy(text))`.
   indirect case toast(String, after: Action = .close)

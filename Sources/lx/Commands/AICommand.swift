@@ -155,7 +155,9 @@ final class AICommand: ModeCommand {
   /// Takes the clipboard's image, if it has one; else the text field pastes as usual.
   func paste(_ pasteboard: NSPasteboard) -> Action? {
     guard let data = Self.image(pasteboard) else { return nil }
-    guard let png = AIImage.prepare(data) else { return .flash("can't read the image") }
+    guard let png = AIImage.prepare(data) else {
+      return .toast("can't read the image", after: .stay)
+    }
     images.append(png)
     return .refresh
   }

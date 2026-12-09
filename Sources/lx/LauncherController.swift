@@ -70,10 +70,8 @@ final class LauncherController {
   private var pending: Task<Void, Never>?
   /// A `.wait` is running; a refresh would cancel it.
   private var waiting = false
-  /// A `.show` or `.flash` text is up; a refresh would replace it before it was read.
+  /// A `.show` text is up; a refresh would replace it before it was read.
   private var message = false
-  /// Counts flashes, so only the latest closes the panel.
-  private var flashes = 0
   /// Bumped for each new pending task, so only the latest one clears the spinner.
   private var pendingID = 0
 
@@ -289,7 +287,7 @@ final class LauncherController {
     case .toast(let text, let after):
       performHidden(after)
       toast.show(text)
-    case .show, .flash:
+    case .show:
       enterSearch()
       perform(action)
       panel.present()
@@ -504,16 +502,6 @@ final class LauncherController {
       items = []
       show(.text(text))
       message = true
-    case .flash(let text):
-      items = []
-      show(.rows([PanelRow(title: text)]))
-      message = true
-      flashes += 1
-      let flash = flashes
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-        guard let self, self.flashes == flash, self.message, self.panel.isVisible else { return }
-        self.dismiss()
-      }
     case .wait(let work):
       items = []
       modeRows = []

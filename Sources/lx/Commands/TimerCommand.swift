@@ -79,7 +79,7 @@ final class TimerCommand: ModeCommand {
     .wait { [timers] in
       if let problem = await timers.start(spec) { return .show(problem) }
       let length = Countdown.format(spec.seconds)
-      return .flash(
+      return .toast(
         "started " + (spec.label.isEmpty ? "\(length) timer" : "\(spec.label) · \(length)"))
     }
   }
