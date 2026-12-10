@@ -10,7 +10,7 @@ final class DefineCommand: ModeCommand {
   let prompt = "define ›"
   let placeholder = "word"
   let fallback = true
-  private(set) lazy var icon: NSImage? = Icon.app("/System/Applications/Dictionary.app")
+  private(set) lazy var icon: NSImage? = Icon.symbol("character.book.closed")
 
   func output(for query: String) async -> Output {
     let word = query.trimmingCharacters(in: .whitespaces)

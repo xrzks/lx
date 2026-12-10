@@ -5,7 +5,7 @@ import AppKit
 enum Icon {
   static let size = NSSize(width: 32, height: 32)
 
-  /// The icon of the app at `path`, e.g. Dictionary.app for `define`.
+  /// The icon of the app at `path`, e.g. Calculator.app for the calculator.
   static func app(_ path: String) -> NSImage {
     let image = NSWorkspace.shared.icon(forFile: path)
     image.size = size
