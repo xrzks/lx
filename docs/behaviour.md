@@ -10,7 +10,8 @@
   temperature, time, speed, data, energy, pressure and angle.
 - Currencies like `100 usd to chf`, `$20 in €` or `chf 3*4 as eur`, at the
   ECB's daily reference rates (about 30 currencies); the hint shows their date.
-  Rates are cached and fetched again after six hours. ↵ copies the amount.
+  Rates are cached and fetched again after six hours; the hint warns once
+  they are over five days old. ↵ copies the amount.
 - With no matching name and no leading `=`, rows offer the query to modes like
   `define` and `find`, and to "search the web", which opens `search_url`.
 

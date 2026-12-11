@@ -24,13 +24,16 @@ final class CurrencyInline: Inline {
 
   func match(_ query: String) -> InlineResult? {
     fetchIfStale()
-    guard let rates, let conversion = CurrencyConverter.convert(query, rates: rates) else {
-      return nil
+    guard let rates else {
+      guard CurrencyConverter.convert(query, rates: .placeholder) != nil else { return nil }
+      let text = fetching ? "fetching currency rates" : "no currency rates, fetching failed"
+      return InlineResult(row: PanelRow(title: "! \(text)", dim: true, icon: icon), action: .stay)
     }
+    guard let conversion = CurrencyConverter.convert(query, rates: rates) else { return nil }
     let result = CurrencyConverter.format(conversion.value)
+    let hint = rates.isStale() ? "! stale rates of \(rates.date)" : "ECB \(rates.date)"
     return InlineResult(
-      row: PanelRow(
-        title: "= \(result) \(conversion.currency)", hint: "ECB \(rates.date)", icon: icon),
+      row: PanelRow(title: "= \(result) \(conversion.currency)", hint: hint, icon: icon),
       action: .copy(result))
   }
 

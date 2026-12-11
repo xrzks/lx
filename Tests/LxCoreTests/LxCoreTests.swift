@@ -571,6 +571,18 @@ import Testing
     #expect(convert("1/3 eur to usd") == "0.42 USD")
   }
 
+  @Test func flagsStaleRates() throws {
+    let day: TimeInterval = 86400
+    let set = try Date("2026-12-10T16:00:00Z", strategy: .iso8601)
+    #expect(!rates.isStale(at: set + 3 * day))
+    #expect(rates.isStale(at: set + 6 * day))
+  }
+
+  @Test func recognisesConversionsWithoutRates() {
+    #expect(CurrencyConverter.convert("100 usd to chf", rates: .placeholder) != nil)
+    #expect(CurrencyConverter.convert("5 km to mi", rates: .placeholder) == nil)
+  }
+
   @Test func ignoresNonConversions() {
     for query in [
       "", "100 usd", "usd to chf", "100 usd to", "100 usd to xyz", "100 xyz to usd",

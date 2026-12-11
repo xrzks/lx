@@ -14,6 +14,23 @@ public enum CurrencyConverter {
     public var date: String
     /// Units of each currency per euro, EUR included, keyed by upper-case code.
     public var perEuro: [String: Double]
+
+    /// More than five days old: the ECB skips weekends and holidays, so a few days is
+    /// normal, but more means fetching has been failing.
+    public func isStale(at now: Date = Date()) -> Bool {
+      guard let day = try? Date(date + "T16:00:00Z", strategy: .iso8601) else { return true }
+      return now.timeIntervalSince(day) > 5 * 86400
+    }
+
+    /// Every ECB currency at 1.0, to recognise a conversion before real rates are in.
+    public static let placeholder = Rates(
+      date: "",
+      perEuro: Dictionary(
+        uniqueKeysWithValues:
+          """
+          EUR USD JPY CZK DKK GBP HUF PLN RON SEK CHF ISK NOK TRY AUD BRL CAD CNY HKD IDR ILS \
+          INR KRW MXN MYR NZD PHP SGD THB ZAR
+          """.split(separator: " ").map { (String($0), 1.0) }))
   }
 
   public struct Conversion: Equatable, Sendable {
