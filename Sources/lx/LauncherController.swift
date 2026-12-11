@@ -601,7 +601,9 @@ final class LauncherController {
   }
 
   private var allItems: [Item] {
-    apps.map(Item.app) + allCommands.map { .command($0, argument: "") }
+    // The web search shows only as the last-row fallback, never as a search hit.
+    apps.map(Item.app)
+      + allCommands.filter { !($0 is WebSearchCommand) }.map { .command($0, argument: "") }
   }
 
   private func rank(_ items: [Item], _ query: String) -> [Item] {
