@@ -200,4 +200,6 @@ struct InlineResult {
 }
 
 /// Every inline the launcher asks, in order; the first match wins.
-@MainActor let builtInInlines: [Inline] = [CalculatorInline(), UnitInline()]
+@MainActor let builtInInlines: [Inline] = [
+  CalculatorInline(), UnitInline(), CurrencyInline(),
+]

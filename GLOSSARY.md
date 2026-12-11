@@ -41,7 +41,7 @@ differ.
   by the launcher hotkey (⌘␣). In code, "search".
 - **result**: an app or command row in the launcher.
 - **inline**: a result worked out from the query and shown first: the
-  calculator and unit conversion. `Inline`.
+  calculator, unit and currency conversion. `Inline`.
 - **fallback rows**: the rows when nothing is named like the query: `define …`,
   `find …` (fallback modes) and "search the web for …".
 - **query history**: past queries, recalled with ↑ on an empty query; on `=`,

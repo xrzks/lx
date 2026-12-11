@@ -32,8 +32,8 @@ Shortcuts → Spotlight.
 
 Commands: `define`, `find`, `ai`, `translate`, `clipboard history`, `emoji`,
 `kill`, `timer`, `keep awake`, `ocr`, `lx settings`, `init config`, `quit lx`,
-your quicklinks and scripts. It also calculates and converts units. See
-[docs/behaviour.md](docs/behaviour.md) for details.
+your quicklinks and scripts. It also calculates and converts units and
+currencies. See [docs/behaviour.md](docs/behaviour.md) for details.
 
 ## Options
 

@@ -538,6 +538,49 @@ import Testing
   }
 }
 
+@Suite struct CurrencyConverterTests {
+  let rates = CurrencyConverter.Rates(
+    date: "2026-12-10", perEuro: ["EUR": 1, "USD": 1.25, "CHF": 0.9375, "GBP": 0.8, "TRY": 40])
+
+  func convert(_ query: String) -> String? {
+    CurrencyConverter.convert(query, rates: rates).map {
+      CurrencyConverter.format($0.value) + " " + $0.currency
+    }
+  }
+
+  @Test func parsesECBRates() {
+    let xml = """
+      <Cube><Cube time='2026-12-10'>
+      <Cube currency='USD' rate='1.0812'/>
+      <Cube currency='JPY' rate='162.5'/>
+      </Cube></Cube>
+      """
+    let rates = CurrencyConverter.parse(xml)
+    #expect(rates?.date == "2026-12-10")
+    #expect(rates?.perEuro == ["EUR": 1, "USD": 1.0812, "JPY": 162.5])
+    #expect(CurrencyConverter.parse("<html>maintenance</html>") == nil)
+  }
+
+  @Test func converts() {
+    #expect(convert("100 usd to chf") == "75.00 CHF")
+    #expect(convert("100usd in eur") == "80.00 EUR")
+    #expect(convert("$20 to €") == "16.00 EUR")
+    #expect(convert("€ 5*2 as gbp") == "8.00 GBP")
+    #expect(convert("chf 3 to EUR") == "3.20 EUR")
+    #expect(convert("=1 try to usd") == "0.03 USD")
+    #expect(convert("1/3 eur to usd") == "0.42 USD")
+  }
+
+  @Test func ignoresNonConversions() {
+    for query in [
+      "", "100 usd", "usd to chf", "100 usd to", "100 usd to xyz", "100 xyz to usd",
+      "5 km to mi", "go to bed", "100 usd chf",
+    ] {
+      #expect(CurrencyConverter.convert(query, rates: rates) == nil, "\(query)")
+    }
+  }
+}
+
 @Suite struct ScriptTests {
   @Test func readsHeaders() {
     let header = ScriptIndex.parseHeader(
