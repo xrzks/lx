@@ -78,8 +78,8 @@ differ.
   `launcher_hotkey`.
 - **panel hotkey**: like a hotkey, but only while the panel has focus, from
   `[panel_hotkeys]`.
-- **shortcut**: a key a mode or the panel handles itself, like ⌘P to pin.
-  Not configurable, unlike hotkeys.
+- **shortcut**: a key a mode or the panel handles itself, like ⌘P to pin. Not
+  configurable, unlike hotkeys.
 - **recording**: pressing a combination to set a hotkey in settings; lx's own
   hotkeys pause meanwhile.
 

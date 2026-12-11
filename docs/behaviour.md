@@ -3,15 +3,16 @@
 ## Launcher
 
 - Arithmetic shows its result as the first row; ↵ copies it. Supports
-  `+ - * / % ^`, parentheses, `pi`, `e`, `sqrt abs round floor ceil ln log sin
-  cos tan`. A leading `=` forces it; ↑ on `=` recalls past calculations.
+  `+ - * / % ^`, parentheses, `pi`, `e`,
+  `sqrt abs round floor ceil ln log sin cos tan`. A leading `=` forces it; ↑ on
+  `=` recalls past calculations.
 - Conversions like `5 km to mi`, `100f in c` or `1/2 cup as ml`, optionally
   after `=`; ↵ copies the number. Covers length, area, volume, mass,
   temperature, time, speed, data, energy, pressure and angle.
-- Currencies like `100 usd to chf`, `$20 in €` or `chf 3*4 as eur`, at the
-  ECB's daily reference rates (about 30 currencies); the hint shows their date.
-  Rates are cached and fetched again after six hours; the hint warns once
-  they are over five days old. ↵ copies the amount.
+- Currencies like `100 usd to chf`, `$20 in €` or `chf 3*4 as eur`, at the ECB's
+  daily reference rates (about 30 currencies); the hint shows their date. Rates
+  are cached and fetched again after six hours; the hint warns once they are
+  over five days old. ↵ copies the amount.
 - With no matching name and no leading `=`, rows offer the query to modes like
   `define` and `find`, and to "search the web", which opens `search_url`.
 
@@ -21,15 +22,14 @@
   Dictionary.app. ↑ ↓ scroll.
 - `find [name]`: up to 50 Spotlight matches containing every word, home folder
   first. ↵ opens, ⌘R reveals in Finder, ⌘L copies the path.
-- `ai [question]`: streams an answer from DeepSeek (`deepseek-flash`), which
-  may search and read the web, as Markdown with math in Unicode; links are
+- `ai [question]`: streams an answer from DeepSeek (`deepseek-flash`), which may
+  search and read the web, as Markdown with math in Unicode; links are
   clickable. Needs `DEEPSEEK_API_KEY` in your login shell; without it, `ai` is
-  hidden. ↵ follows up,
-  `ai` alone shows the last conversation, `ai question` starts a new one. ⌘N
-  new conversation, ⌘. stop, ⌘↵ copy answer and close, ⌘T cycle thinking
-  (low, high, max). ⌘V with an image or image file on the clipboard attaches
-  it to the next question (shrunk to 2048 px), ⇧⌘⌫ drops attached images;
-  images pasted from clipboard history attach the same way.
+  hidden. ↵ follows up, `ai` alone shows the last conversation, `ai question`
+  starts a new one. ⌘N new conversation, ⌘. stop, ⌘↵ copy answer and close, ⌘T
+  cycle thinking (low, high, max). ⌘V with an image or image file on the
+  clipboard attaches it to the next question (shrunk to 2048 px), ⇧⌘⌫ drops
+  attached images; images pasted from clipboard history attach the same way.
 - `translate [from] <to>`: translates the text you type on-device with Apple
   Translation, as you type. Languages are codes (`de`, `pt-PT`); one is the
   target and the source is detected. With two, text already in the target goes
@@ -38,9 +38,8 @@
   downloaded says so, and ↵ opens Language & Region to add it.
 - `clipboard history [query]`: past clips with a preview. ↵ pastes, ⌘↵ copies,
   ⌘P pins, ⌘⌫ deletes, ⇧⌘⌫ clears all but pinned. `/` searches.
-- `emoji [name]`: emoji and symbols matched by word prefix, symbol or code
-  point (`u+2192`); recent ones first. ↵ pastes, ⌘↵ copies, ⌘L copies the code
-  point.
+- `emoji [name]`: emoji and symbols matched by word prefix, symbol or code point
+  (`u+2192`); recent ones first. ↵ pastes, ⌘↵ copies, ⌘L copies the code point.
 - `kill [name]`: running apps; ↵ quits, ⌘↵ force quits. `kill :3000` lists
   processes on that TCP port; ↵ SIGTERM, ⌘↵ SIGKILL.
 - `timer [duration] [label]`: e.g. `timer 10m tea` or `1h30m`; a bare number is
@@ -48,10 +47,10 @@
   its next occurrence. Notifies when done, even if lx quit. The menu bar counts
   down the soonest; `timer` alone lists them, ⌘⌫ cancels.
 - `keep awake`: toggles `pmset disablesleep`, so the Mac stays awake even with
-  the lid closed, until you toggle it off (it outlasts lx). A toast
-  confirms; while on, a cup sits in the menu bar and its menu turns it off.
-  Needs a sudoers rule like `you ALL=(root) NOPASSWD: /usr/bin/pmset
-  disablesleep 1, /usr/bin/pmset disablesleep 0`.
+  the lid closed, until you toggle it off (it outlasts lx). A toast confirms;
+  while on, a cup sits in the menu bar and its menu turns it off. Needs a
+  sudoers rule like `you ALL=(root) NOPASSWD: /usr/bin/pmset disablesleep 1` and
+  the same for `disablesleep 0`.
 - `ocr`: select a screen region (space picks a window, ⎋ cancels); its text is
   copied and a toast at the bottom of the screen confirms it. If the region
   holds a QR code, only the code's contents are copied, never the text.
@@ -76,33 +75,32 @@ with Homebrew and `~/.local/bin` on `PATH`, killed after 10 seconds. Comments
 
 ## Clipboard history
 
-Stores text, rich text, images and files in `~/Library/Application
-Support/lx`. Skips concealed or transient entries (password managers), text
-over 1 MB and images over 20 MB.
+Stores text, rich text, images and files in `~/Library/Application Support/lx`.
+Skips concealed or transient entries (password managers), text over 1 MB and
+images over 20 MB.
 
 Pasting into the panel: a mode you type into, like `ai`, `define` or `find`,
 counts as the frontmost app. A mode opened over it by a `[hotkeys]` or
-`[panel_hotkeys]` entry stacks on top, so ⎋ goes back to it, and ↵ in
-clipboard history or `emoji` pastes at the end of its query instead of into
-the app behind. Opened from the launcher's search, or over a mode with a
-heading (clipboard history, settings), they paste into the app behind as
-usual.
+`[panel_hotkeys]` entry stacks on top, so ⎋ goes back to it, and ↵ in clipboard
+history or `emoji` pastes at the end of its query instead of into the app
+behind. Opened from the launcher's search, or over a mode with a heading
+(clipboard history, settings), they paste into the app behind as usual.
 
 ## Settings
 
 `lx settings` lists every option. ↵ toggles or edits with live validation, ⌘⌫
-resets or removes, ⌘O opens the file. Saving rewrites only that line and
-never writes an invalid file. For hotkeys, press the keys or type them.
+resets or removes, ⌘O opens the file. Saving rewrites only that line and never
+writes an invalid file. For hotkeys, press the keys or type them.
 
 Hotkeys combine `cmd`, `shift`, `opt`, `ctrl` with a letter, digit, `space`,
 `return`, `tab`, `f1`–`f12` or punctuation.
 
 - `[hotkeys]`: run what you'd type in the launcher, from anywhere. Apps open
   without the panel, modes open it, scripts run in the background.
-- `[panel_hotkeys]`: the same, only while the panel has focus. Can't share a
-  key with `[hotkeys]`.
-- `[aliases]`: a word that stands for an app or command; trailing text is
-  passed on (`d word` → `define word`). Can't share a quicklink's keyword.
+- `[panel_hotkeys]`: the same, only while the panel has focus. Can't share a key
+  with `[hotkeys]`.
+- `[aliases]`: a word that stands for an app or command; trailing text is passed
+  on (`d word` → `define word`). Can't share a quicklink's keyword.
 
 ## Extending lx
 
